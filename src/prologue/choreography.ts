@@ -225,8 +225,7 @@ function cycleSpans(): { starts: number[]; total: number } {
  * Maps prologue-elapsed seconds onto a virtual day phase without mutating the
  * live gameplay clock. Progress is shaped per cycle to dwell on twilight and
  * night, and the traversed span is measured in those same shaped units so
- * `elapsed === PROLOGUE_DURATION` still lands exactly on the canonical golden
- * handoff phase, which the framebuffer audit requires.
+ * `elapsed === PROLOGUE_DURATION` lands on the gameplay handoff's golden hour.
  */
 export function prologueDayParams(elapsed: number, reducedMotion = false): DayParams {
   if (reducedMotion) return sampleAt(GOLDEN_T)

@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+
+candidate=
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [[ "$remote_ref" == refs/heads/main && "$local_ref" != '(delete)' ]]; then
+    candidate=$local_sha
+  fi
+done
+[[ -n "$candidate" ]] || exit 0
+
+checkout=$(mktemp -d "${TMPDIR:-/tmp}/clay-verify.XXXXXX")
+trap 'rm -rf "$checkout"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+printf 'Verifying %s before pushing main\n' "$candidate"
+git archive "$candidate" | tar -xf - -C "$checkout"
+cd "$checkout"
+npm ci --no-audit
+npm run verify

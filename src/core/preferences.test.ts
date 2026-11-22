@@ -12,10 +12,9 @@ describe('Preferences', () => {
     const storage = new MemoryStorage()
     storage.values.set('clayisland.visualQuality', 'ultra')
     storage.values.set('clayisland.autoRotate', 'perhaps')
-    storage.values.set('clayisland.introSeen', '1')
     expect(new Preferences(storage, '').snapshot).toEqual({
       quality: 'enhanced', lowFx: false, forcedLowFx: false,
-      autoRotate: true, reducedMotion: false, introSeen: false,
+      autoRotate: true, reducedMotion: false,
       timeOfDay: 'auto', dayCount: 1,
     })
   })
@@ -64,9 +63,8 @@ describe('Preferences', () => {
     const preferences = new Preferences(storage, '')
     expect(preferences.setQuality('reduced')).toBe(true)
     preferences.setAutoRotate(false)
-    preferences.markIntroSeen()
     expect(new Preferences(storage, '').snapshot).toMatchObject({
-      quality: 'reduced', lowFx: true, autoRotate: false, introSeen: true,
+      quality: 'reduced', lowFx: true, autoRotate: false,
     })
   })
 
@@ -78,8 +76,7 @@ describe('Preferences', () => {
     const preferences = new Preferences(storage, '')
     expect(preferences.setQuality('reduced')).toBe(false)
     preferences.setAutoRotate(false)
-    preferences.markIntroSeen()
-    expect(preferences.snapshot).toMatchObject({ autoRotate: false, introSeen: true })
+    expect(preferences.snapshot).toMatchObject({ autoRotate: false })
   })
 })
 

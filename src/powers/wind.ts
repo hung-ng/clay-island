@@ -137,6 +137,8 @@ function gustField(ctx: CastCtx, reduced: boolean, gustSeconds: number): GustAct
       if (removed) return
       removed = true
       ctx.island.group.remove(group)
+      leaves.dispose()
+      dust.dispose()
       geometry.dispose()
       leafMaterial.dispose()
       dustMaterial.dispose()

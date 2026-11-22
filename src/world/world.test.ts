@@ -4,7 +4,8 @@ import { GameLoop } from '../core/loop'
 import { RNG } from '../core/rng'
 import type { Villager } from '../villagers/villager'
 import { MAX_TREES } from './forest'
-import type { Island } from './island'
+import { craterRimY, type Crater } from './craters'
+import { islandSurfaceY, type Island } from './island'
 import { Campfire, Hut, Tree, type FlowerPatch, type Pond } from './objects'
 import { repopulationHome, World } from './world'
 
@@ -28,8 +29,11 @@ vi.mock('../fx/emotes', async () => {
 })
 
 function makeWorld(): World {
+  const craters: Crater[] = []
   const island = {
-    craters: [],
+    craters,
+    addCrater: (crater: Crater) => craters.push(crater),
+    sampleRimHeight: (x: number, z: number) => craterRimY(x, z, craters, islandSurfaceY),
     sampleHeight: () => 0,
     group: { add: vi.fn(), remove: vi.fn() },
   } as unknown as Island
@@ -95,6 +99,8 @@ function floodedWorld(
 ): World {
   const island = {
     craters,
+    addCrater: (crater: Crater) => craters.push(crater),
+    sampleRimHeight: (x: number, z: number) => craterRimY(x, z, craters, islandSurfaceY),
     sampleHeight: (x: number, z: number) => {
       let depth = 0
       for (const crater of craters) {
@@ -221,7 +227,7 @@ describe('celebration ground and safety', () => {
   it('relocates from a cratered and submerged old campfire footprint', () => {
     const world = makeWorld()
     const crater = { x: 0, z: 0, radius: 3, depth: 1.5 }
-    world.island.craters.push(crater)
+    world.island.addCrater(crater)
     world.ponds.push({
       basin: { craters: [crater], waterLevel: 0.5, x: 0, z: 0, radius: 3 },
     } as Pond)
@@ -497,6 +503,22 @@ describe('World restorative consequences', () => {
 })
 
 describe('World refloodBasins', () => {
+  it('reuses basin topology across repeated rain ticks on the same terrain', () => {
+    const craters = [{ x: 0, z: 0, radius: 3, depth: 1.5 }]
+    const world = floodedWorld(craters)
+    const sampleRim = vi.spyOn(world.island, 'sampleRimHeight')
+    const rng = new RNG(1)
+    world.fillCratersNear(0, 0, 10, rng)
+    expect(sampleRim).toHaveBeenCalled()
+    const [pond] = world.ponds
+    sampleRim.mockClear()
+
+    for (let tick = 0; tick < 12; tick++) world.fillCratersNear(0, 0, 10, rng)
+
+    expect(sampleRim).not.toHaveBeenCalled()
+    expect(world.ponds).toEqual([pond])
+  })
+
   it('spreads an existing lake into a new crater dug beside it', () => {
     const craters = [{ x: 0, z: 0, radius: 3, depth: 1.5 }]
     const world = floodedWorld(craters)
@@ -803,7 +825,7 @@ describe('World hut relocation', () => {
     vi.spyOn(world, 'findBuildSite').mockReturnValue({ x: -4, z: 2 })
     const site = world.claimBuildSite(new RNG(1))!
     const dispose = vi.spyOn(site, 'dispose')
-    world.island.craters.push({ x: -4, z: 2, radius: 1, depth: 1 })
+    world.island.addCrater({ x: -4, z: 2, radius: 1, depth: 1 })
 
     expect(world.commitBuildSite(site)).toBe(false)
 
@@ -913,7 +935,7 @@ describe('World campfire recovery', () => {
     vi.spyOn(world, 'findBuildSite').mockReturnValue({ x: 4, z: 5 })
     const site = world.claimCampfireSite(new RNG(1))!
     const siteDispose = vi.spyOn(site, 'dispose')
-    world.island.craters.push({ x: 4, z: 5, radius: 1, depth: 1 })
+    world.island.addCrater({ x: 4, z: 5, radius: 1, depth: 1 })
 
     expect(world.commitCampfireSite(site)).toBe(false)
 

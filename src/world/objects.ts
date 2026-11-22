@@ -18,6 +18,7 @@ function disposeObjectResources(object: THREE.Object3D): void {
   const geometries = new Set<THREE.BufferGeometry>()
   const materials = new Set<THREE.Material>()
   object.traverse((child) => {
+    if (child instanceof THREE.InstancedMesh) child.dispose()
     if (!(child instanceof THREE.Mesh)) return
     geometries.add(child.geometry)
     const childMaterials = Array.isArray(child.material) ? child.material : [child.material]

@@ -6,15 +6,18 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "lint": "tsc --noEmit",
+    "lint": "tsc --noEmit && tsc -p tsconfig.test.json",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "verify": "npm run lint && npm test -- --maxWorkers=2 && npm run test:e2e && npm audit --audit-level=high"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/three": "^0.185.1",
     "typescript": "~6.0.2",
-    "vite": "^8.1.1",
-    "vitest": "^4.1.10"
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
   },
   "dependencies": {
     "postprocessing": "^6.39.2",

@@ -204,6 +204,8 @@ function rainField(ctx: CastCtx): RainActor {
       if (removed) return
       removed = true
       ctx.island.group.remove(group)
+      droplets.dispose()
+      ripples.dispose()
       for (const geometry of cloudGeometries) geometry.dispose()
       for (const material of cloudMaterials) material.dispose()
       dropGeometry.dispose()

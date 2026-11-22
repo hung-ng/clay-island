@@ -9,7 +9,6 @@ export type PreferencesSnapshot = {
   forcedLowFx: boolean
   autoRotate: boolean
   reducedMotion: boolean
-  introSeen: boolean
   timeOfDay: TimeOfDayMode
   dayCount: number
 }
@@ -17,7 +16,6 @@ export type PreferencesSnapshot = {
 const QUALITY_KEY = 'clayisland.visualQuality'
 const ROTATE_KEY = 'clayisland.autoRotate'
 const MOTION_KEY = 'clayisland.reducedMotion'
-const INTRO_KEY = 'clayisland.introSeen'
 const TIME_OF_DAY_KEY = 'clayisland.timeOfDay'
 const DAY_COUNT_KEY = 'clayisland.dayCount'
 
@@ -35,7 +33,6 @@ export class Preferences {
   private qualityValue: VisualQuality
   private autoRotateValue: boolean
   private reducedMotionValue: boolean
-  private introSeenValue: boolean
   private timeOfDayValue: TimeOfDayMode
   private dayCountValue: number
   private readonly forced: boolean
@@ -50,7 +47,6 @@ export class Preferences {
     this.qualityValue = quality === 'reduced' ? 'reduced' : 'enhanced'
     this.autoRotateValue = storedBoolean(read(storage, ROTATE_KEY), true)
     this.reducedMotionValue = storedBoolean(read(storage, MOTION_KEY), systemReducedMotion)
-    this.introSeenValue = read(storage, INTRO_KEY) === 'true'
     const timeOfDay = read(storage, TIME_OF_DAY_KEY)
     this.timeOfDayValue = timeOfDay === 'day' || timeOfDay === 'night' ? timeOfDay : 'auto'
     const dayCount = Number.parseInt(read(storage, DAY_COUNT_KEY) ?? '', 10)
@@ -65,7 +61,6 @@ export class Preferences {
       forcedLowFx: this.forced,
       autoRotate: this.autoRotateValue,
       reducedMotion: this.reducedMotionValue,
-      introSeen: this.introSeenValue,
       timeOfDay: this.timeOfDayValue,
       dayCount: this.dayCountValue,
     }
@@ -101,8 +96,4 @@ export class Preferences {
     try { this.storage?.setItem(DAY_COUNT_KEY, String(count)) } catch { /* session-only */ }
   }
 
-  markIntroSeen(): void {
-    this.introSeenValue = true
-    try { this.storage?.setItem(INTRO_KEY, 'true') } catch { /* session-only */ }
-  }
 }

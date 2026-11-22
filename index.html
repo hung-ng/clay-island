@@ -6,7 +6,7 @@
     <title>Clay Island — Mischief in Clay</title>
     <meta
       name="description"
-      content="A hand-molded little world. Four powers. Fifteen strange moments to discover."
+      content="A hand-molded little world. Five powers. Fifteen strange moments to discover."
     />
     <meta property="og:title" content="Clay Island — Mischief in Clay" />
     <meta
@@ -26,8 +26,13 @@
   <body>
     <div id="app"></div>
     <div id="ui"></div>
-    <div id="splash">molding clay…</div>
-    <noscript>This toy needs JavaScript.</noscript>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="splash">
+      <div>
+        <p id="splash-message" role="status">Molding clay…</p>
+        <button id="renderer-reload" type="button" hidden>Reload island</button>
+      </div>
+    </div>
+    <noscript><div id="no-script">Clay Island needs JavaScript to run.</div></noscript>
+    <script type="module" src="/src/bootstrap.ts"></script>
   </body>
 </html>

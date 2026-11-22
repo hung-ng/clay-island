@@ -7,7 +7,7 @@ A hand-molded clay island floats in a soft sky. Six tiny villagers live there. Y
 ## Play locally
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -23,10 +23,20 @@ Keyboard play is built in: press `1`, `2`, `3`, `4`, or `5` to arm a power, move
 - Fifteen event-driven Moments persist locally and appear as pressed thumbprints in a focus-trapped DOM clay tablet.
 - `prefers-reduced-motion` and `?lowfx=1` retain full keyboard play and the same readable DOM journal.
 
-## Checks
+## Verify locally
 
 ```bash
-npm test
-npm run lint
-npm run build
+npm ci
+npx playwright install chromium --only-shell
+npm run verify
 ```
+
+On the Mini, enable the pre-push hook once per clone.
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
+When pushing to `main`, the hook installs the locked dependencies in a temporary
+checkout of the commit and runs the type checks, unit tests, production build,
+Chromium suite, and dependency audit.

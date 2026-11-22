@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { CelebrationFireworks, FIREWORK_LAUNCHES } from './fireworks'
+import { CelebrationFireworks, FIREWORK_LAUNCHES, type CelebrationSoundCue } from './fireworks'
 
 vi.mock('../fx/clayMaterial', () => ({
   clayMaterial: (color: THREE.ColorRepresentation) => new THREE.MeshToonMaterial({ color }),
@@ -14,7 +14,7 @@ function runShow(subject: CelebrationFireworks): string[] {
   return cues
 }
 
-function advanceUntilCue(subject: CelebrationFireworks, cue: string): void {
+function advanceUntilCue(subject: CelebrationFireworks, cue: CelebrationSoundCue): void {
   for (let frame = 0; frame < 1400; frame++) {
     if (subject.update(0.01).includes(cue)) return
   }

@@ -9,10 +9,10 @@ import { EventBus, type TargetKind } from '../core/events'
 import { RNG } from '../core/rng'
 import type { SuggestionKind } from '../villagers/fsm'
 import { Villager, spawnVillagers } from '../villagers/villager'
-import { craterAt, craterRimY, type Crater } from './craters'
+import { craterAt, type Crater } from './craters'
 import { FIRE_CONFIG, FireSystem, type FireEvent, type Flammable } from './fire'
 import { AUTONOMOUS_TREE_RESERVE, MAX_TREES, seedSite, type Seedling } from './forest'
-import { Island, WALK_RADIUS, islandSurfaceY } from './island'
+import { Island, WALK_RADIUS } from './island'
 import {
   Campfire,
   FlowerPatch,
@@ -94,6 +94,7 @@ export class World {
   private pendingHutSite: { source: Hut; site: Hut } | null = null
   private pendingCampfireSite: { source: Campfire | null; site: Campfire } | null = null
   private fireSystem = new FireSystem()
+  private basinCache: { craterCount: number; basins: Basin[] } | null = null
   private stepFoley: (() => void) | null = null
   private chipFx: ((x: number, z: number) => void) | null = null
   /** Hidden tabs simulate silently; footsteps would leak into other tabs. */
@@ -525,6 +526,7 @@ export class World {
    * level — otherwise the water simply ignores the hole dug next to it.
    */
   refloodBasins(rng: RNG, lowFx = false): number {
+    if (this.ponds.length === 0) return 0
     return this.syncPonds([], rng, lowFx)
   }
 
@@ -535,11 +537,14 @@ export class World {
    */
   private syncPonds(wetted: readonly Crater[], rng: RNG, lowFx = false): number {
     const flooded = this.ponds.map(pond => pond.basin)
-    // Measured against the lipped rim, not the bare dome: the ejecta bank is what
-    // actually holds the water in, and on a slope it is the only thing that does.
-    const basins = groupBasins(this.island.craters, (bx, bz) => (
-      craterRimY(bx, bz, this.island.craters, islandSurfaceY)
-    ))
+    const craters = this.island.craters
+    if (this.basinCache?.craterCount !== craters.length) {
+      this.basinCache = {
+        craterCount: craters.length,
+        basins: groupBasins(craters, (x, z) => this.island.sampleRimHeight(x, z)),
+      }
+    }
+    const { basins } = this.basinCache
     const wanted = basins.filter(basin => (
       basin.craters.some(crater => wetted.includes(crater))
       || basin.craters.some(crater => flooded.some(old => old.craters.includes(crater)))

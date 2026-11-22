@@ -135,7 +135,7 @@ function spanOf(craters: readonly Crater[], x: number, z: number): number {
 
 /** Group craters by transitive wet connectivity so each visible pond has one level. */
 export function groupBasins(
-  craters: Crater[],
+  craters: readonly Crater[],
   surfaceY: (x: number, z: number) => number,
 ): Basin[] {
   const unassigned = [...craters]

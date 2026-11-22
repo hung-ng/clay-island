@@ -4,12 +4,16 @@ import { RNG } from '../core/rng'
 import { clayMaterial } from '../fx/clayMaterial'
 import { accumulateScorch, blendChannel } from '../fx/decals'
 import { PALETTE } from '../ui/tokens'
-import { craterInfluenceRadius, craterOffset, type Crater } from './craters'
+import { craterBowlDepthAt, craterInfluenceRadius, craterRimY, type Crater } from './craters'
 import { GroundCover } from './groundCover'
 import { buildIslandShell } from './islandShell'
 
 export const ISLAND_RADIUS = 15
 export const WALK_RADIUS = 12
+const CRATER_CELL_SIZE = 4
+const MIN_CRATER_SPACING = 1
+const NO_CRATERS: readonly Crater[] = []
+const craterCell = (coordinate: number): number => Math.floor(coordinate / CRATER_CELL_SIZE)
 
 export function islandSurfaceY(x: number, z: number): number {
   const r = Math.hypot(x, z)
@@ -45,7 +49,8 @@ export function grassColor(x: number, z: number): THREE.Color {
 export class Island {
   group = new THREE.Group()
   topMesh: THREE.Mesh
-  craters: Crater[] = []
+  private readonly craterList: Crater[] = []
+  private readonly craterCells = new Map<string, Crater[]>()
   private readonly cover: GroundCover
   /** Per-vertex scorch amount 0..1, painted in Task 10, mixed into vertex colors. */
   private scorchAmt: Float32Array
@@ -104,11 +109,33 @@ export class Island {
 
   /** The one true ground height. Everything that stands on the island calls this. */
   sampleHeight(x: number, z: number): number {
-    return islandSurfaceY(x, z) - craterOffset(x, z, this.craters, islandSurfaceY)
+    if (this.craterList.length === 0) return islandSurfaceY(x, z)
+    const craters = this.cratersNear(x, z)
+    return craterRimY(x, z, craters, islandSurfaceY) - craterBowlDepthAt(x, z, craters)
   }
 
-  addCrater(crater: Crater): void {
-    this.craters.push(crater)
+  sampleRimHeight(x: number, z: number): number {
+    return craterRimY(x, z, this.cratersNear(x, z), islandSurfaceY)
+  }
+
+  get craters(): readonly Crater[] { return this.craterList }
+
+  addCrater(crater: Crater): boolean {
+    if (this.cratersNear(crater.x, crater.z).some(existing => (
+      existing.radius === crater.radius && existing.depth >= crater.depth
+      && Math.hypot(existing.x - crater.x, existing.z - crater.z) < MIN_CRATER_SPACING
+    ))) return false
+
+    this.craterList.push(crater)
+    const reach = craterInfluenceRadius(crater)
+    for (let x = craterCell(crater.x - reach); x <= craterCell(crater.x + reach); x++) {
+      for (let z = craterCell(crater.z - reach); z <= craterCell(crater.z + reach); z++) {
+        const key = `${x},${z}`
+        const cell = this.craterCells.get(key)
+        if (cell) cell.push(crater)
+        else this.craterCells.set(key, [crater])
+      }
+    }
     const geometry = this.topMesh.geometry
     const positions = geometry.getAttribute('position')
     const colors = geometry.getAttribute('color')
@@ -131,6 +158,11 @@ export class Island {
     colors.needsUpdate = true
     geometry.computeVertexNormals()
     this.cover.reground(this.craters)
+    return true
+  }
+
+  private cratersNear(x: number, z: number): readonly Crater[] {
+    return this.craterCells.get(`${craterCell(x)},${craterCell(z)}`) ?? NO_CRATERS
   }
 
   scorch(x: number, z: number, radius: number): void {

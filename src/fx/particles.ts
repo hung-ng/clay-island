@@ -157,6 +157,7 @@ export class ParticleBurst {
     this.clear()
     this.disposed = true
     this.mesh.removeFromParent()
+    this.mesh.dispose()
     this.mesh.geometry.dispose()
     const materials = Array.isArray(this.mesh.material) ? this.mesh.material : [this.mesh.material]
     for (const material of materials) material.dispose()

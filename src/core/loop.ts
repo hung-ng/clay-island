@@ -23,6 +23,7 @@ export class GameLoop {
     // A fully-frozen tab may never have ticked: bank the elapsed time before
     // switching drives so the catch-up happens on return.
     if (!active) this.backgroundTick()
+    if (!this.running) return
     this.background = active
     cancelAnimationFrame(this.raf)
     this.last = this.now()
@@ -38,7 +39,11 @@ export class GameLoop {
     this.drainSim()
   }
 
-  stop(): void { this.running = false; cancelAnimationFrame(this.raf) }
+  stop(): void {
+    this.running = false
+    this.background = false
+    cancelAnimationFrame(this.raf)
+  }
 
   private scheduleFrame(): void {
     const frame = (now: number) => {

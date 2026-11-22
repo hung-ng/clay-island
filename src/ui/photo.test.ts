@@ -125,10 +125,11 @@ function stubCanvas(width: number, height: number, blob: Blob | null): StubCanva
 }
 
 function captureHarness(overrides: {
+  size?: { width: number; height: number }
   renderFrame?(): void
   openPreview?(photo: CapturedPhoto): void
 }) {
-  const { renderer, sizes, ratios } = stubRenderer(1280, 720)
+  const { renderer, sizes, ratios } = stubRenderer(overrides.size?.width ?? 1280, overrides.size?.height ?? 720)
   const composerSizes: { width: number; height: number }[] = []
   const messages: string[] = []
   const previews: CapturedPhoto[] = []
@@ -188,6 +189,12 @@ describe('createPhotoCapture', () => {
     ])
     expect(harness.messages).toEqual([])
     expect(harness.capturedCount()).toBe(1)
+  })
+
+  it('caps the long edge of a phone-sized portrait capture', () => {
+    const harness = captureHarness({ size: { width: 390, height: 844 } })
+    harness.capture.capture()
+    expect(harness.previews[0]?.source).toMatchObject({ width: 1183, height: 2560 })
   })
 
   it('restores sizes and announces failure when the render throws', () => {

@@ -235,36 +235,6 @@ describe('PrologueSet', () => {
 })
 
 describe('PrologueDirector', () => {
-  it('continues the title orbit through Begin and carries its view into handoff', () => {
-    const blueprint = createInitialWorldBlueprint(7)
-    const camera = fakeCamera()
-    const onFinished = vi.fn()
-    const director = new PrologueDirector({
-      blueprint,
-      lowFx: false,
-      stageRoot: new THREE.Group(),
-      camera: camera as never,
-      reducedMotion: () => false,
-      onCue: vi.fn(),
-      onFinished,
-      applyDay: vi.fn(),
-    })
-
-    director.updateTitlePreview(PROLOGUE_DURATION / 2)
-    const titlePose = camera.pose()
-    expect(titlePose.position.x).toBeCloseTo(34)
-    expect(titlePose.position.z).toBeCloseTo(0)
-
-    director.update(0)
-    expect(camera.pose()).toEqual(titlePose)
-    director.update(PROLOGUE_DURATION)
-
-    expect(onFinished).toHaveBeenCalledOnce()
-    expect(camera.pose().position.x).toBeCloseTo(-34)
-    expect(camera.pose().position.z).toBeCloseTo(0)
-    expect(camera.pose()).not.toEqual(CAMERA_HOME)
-  })
-
   it('owns one isolated session, crosses uneven updates once, and cleans up safely', () => {
     const blueprint = createInitialWorldBlueprint(7)
     const stageRoot = new THREE.Group()
@@ -279,7 +249,6 @@ describe('PrologueDirector', () => {
       reducedMotion: () => false,
       onCue,
       onFinished,
-      applyDay: vi.fn(),
     })
 
     const initialSet = director.set
@@ -319,7 +288,6 @@ describe('PrologueDirector', () => {
       reducedMotion: () => reduced,
       onCue,
       onFinished: vi.fn(),
-      applyDay: vi.fn(),
     })
 
     director.update(3.3)
@@ -344,7 +312,6 @@ describe('PrologueDirector', () => {
       reducedMotion: () => false,
       onCue,
       onFinished,
-      applyDay: vi.fn(),
     })
 
     director.update(4.1)
@@ -360,28 +327,6 @@ describe('PrologueDirector', () => {
     expect(camera.setPose).toHaveBeenLastCalledWith(CAMERA_HOME)
   })
 
-  it('drives scene lighting from the prologue day sweep', () => {
-    const blueprint = createInitialWorldBlueprint(7)
-    const applied: string[] = []
-    const director = new PrologueDirector({
-      blueprint,
-      lowFx: true,
-      stageRoot: new THREE.Group(),
-      camera: fakeCamera() as never,
-      reducedMotion: () => false,
-      onCue: () => {},
-      onFinished: () => {},
-      applyDay: params => { applied.push(params.kind) },
-    })
-
-    for (let step = 0; step < 34; step++) director.update(0.5)
-
-    expect(applied.length).toBeGreaterThan(0)
-    expect(applied).toContain('night')
-    expect(applied).toContain('day')
-    director.dispose()
-  })
-
   it('exposes its current day sample so the render loop can sweep night effects', () => {
     const blueprint = createInitialWorldBlueprint(7)
     const director = new PrologueDirector({
@@ -392,7 +337,6 @@ describe('PrologueDirector', () => {
       reducedMotion: () => false,
       onCue: () => {},
       onFinished: () => {},
-      applyDay: () => {},
     })
 
     const kinds = new Set<string>()

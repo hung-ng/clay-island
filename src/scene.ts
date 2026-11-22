@@ -89,16 +89,8 @@ type SceneOptions = {
 }
 
 export function createScene(options: SceneOptions) {
-  const { lowFx } = options
-  const splash = document.getElementById('splash')!
-
-  let renderer: THREE.WebGLRenderer
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true })
-  } catch {
-    splash.textContent = 'This toy needs WebGL, and this browser does not have it.'
-    throw new Error('no webgl')
-  }
+  const renderer = new THREE.WebGLRenderer({ antialias: true })
+  let lowFx = options.lowFx || !renderer.extensions.has('EXT_color_buffer_float')
 
   renderer.setPixelRatio(lowFx ? 1 : Math.min(devicePixelRatio, 1.5))
   renderer.setSize(innerWidth, innerHeight)
@@ -174,33 +166,67 @@ export function createScene(options: SceneOptions) {
   const fill = new THREE.HemisphereLight(PALETTE.fillSky, PALETTE.fillGround, 1.1)
   scene.add(key, fill)
 
-  // Half-float buffers keep fire, lightning and fireworks above 1.0 so bloom
-  // can pick them out without haloing the daylit clay before ACES tone mapping.
-  const composer = new EffectComposer(renderer, lowFx ? {} : {
-    frameBufferType: THREE.HalfFloatType,
-    multisampling: Math.min(4, renderer.capabilities.maxSamples),
-  })
-  composer.addPass(new RenderPass(scene, camera))
-
+  let composer: EffectComposer | null = null
   let tilt: TiltShiftEffect | null = null
   let grain: HeldNoiseEffect | null = null
-  if (!lowFx) {
-    composer.addPass(new EffectPass(camera, new HdrClampEffect(4)))
-    const bloom = new BloomEffect({
-      mipmapBlur: true,
-      luminanceThreshold: 1.05,
-      luminanceSmoothing: 0.35,
-      intensity: 1.15,
-      radius: 0.7,
-    })
-    tilt = new TiltShiftEffect({ focusArea: 0.5, feather: 0.32 })
-    tilt.blendMode.opacity.value = 0.32
-    const vignette = new VignetteEffect({ darkness: 0.5, offset: 0.32 })
-    grain = new HeldNoiseEffect()
-    grain.blendMode.opacity.value = 0.08
-    const grade = new HueSaturationEffect({ saturation: 0.14 })
-    composer.addPass(new EffectPass(camera, bloom, tilt, vignette, grain, grade))
+
+  function reduceRendering(): void {
+    composer?.dispose()
+    composer = null
+    lowFx = true
+    renderer.setRenderTarget(null)
+    renderer.autoClear = true
+    renderer.shadowMap.enabled = false
+    renderer.setPixelRatio(1)
   }
+
+  if (!lowFx) {
+    try {
+      // Half-float buffers give bloom room above 1.0 before tone mapping.
+      composer = new EffectComposer(renderer, {
+        frameBufferType: THREE.HalfFloatType,
+        multisampling: Math.min(4, renderer.capabilities.maxSamples),
+      })
+      composer.addPass(new RenderPass(scene, camera))
+      composer.addPass(new EffectPass(camera, new HdrClampEffect(4)))
+      const bloom = new BloomEffect({
+        mipmapBlur: true,
+        luminanceThreshold: 1.05,
+        luminanceSmoothing: 0.35,
+        intensity: 1.15,
+        radius: 0.7,
+      })
+      tilt = new TiltShiftEffect({ focusArea: 0.5, feather: 0.32 })
+      tilt.blendMode.opacity.value = 0.32
+      const vignette = new VignetteEffect({ darkness: 0.5, offset: 0.32 })
+      grain = new HeldNoiseEffect()
+      grain.blendMode.opacity.value = 0.08
+      const grade = new HueSaturationEffect({ saturation: 0.14 })
+      composer.addPass(new EffectPass(camera, bloom, tilt, vignette, grain, grade))
+    } catch (error) {
+      reduceRendering()
+      console.warn('Clay Island switched to reduced rendering', error)
+    }
+  }
+
+  function draw(): void {
+    if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost')
+    if (composer) {
+      try {
+        composer.render()
+        return
+      } catch (error) {
+        reduceRendering()
+        console.warn('Clay Island switched to reduced rendering', error)
+      }
+    }
+    renderer.render(scene, camera)
+  }
+
+  function resizeEffects(width: number, height: number): void {
+    composer?.setSize(width, height)
+  }
+
   const quality = new VisualQualityController(tilt, grain, lowFx)
 
   let elapsed = 0
@@ -250,8 +276,8 @@ export function createScene(options: SceneOptions) {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
     renderer.setSize(innerWidth, innerHeight)
-    composer.setSize(innerWidth, innerHeight)
+    resizeEffects(innerWidth, innerHeight)
   })
 
-  return { scene, stageRoot, camera, renderer, updateSky, applyDay, quality, composer, lowFx }
+  return { scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resizeEffects, lowFx }
 }

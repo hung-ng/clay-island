@@ -1,10 +1,9 @@
 import { createModalBackground } from './modal'
 
 export type TitleUI = {
-  showPrologue(canSkip: boolean): void
+  showPrologue(): void
   showCover(onCovered: () => void): void
   hide(): void
-  dispose(): void
 }
 
 /** Hand-placed, not random: the wordmark should look the same every visit. */
@@ -60,7 +59,6 @@ export function createTitleUI(
 
   let coverTimer = 0
   let plaqueTimer = 0
-  let disposed = false
   const setBackgroundInert = createModalBackground(ui, layer)
 
   const clearCoverTimer = (): void => {
@@ -85,24 +83,21 @@ export function createTitleUI(
   skip.addEventListener('click', onSkip)
 
   const api: TitleUI = {
-    showPrologue(canSkip) {
-      if (disposed) return
+    showPrologue() {
       setMode('prologue')
       plaque.hidden = false
       plaque.setAttribute('aria-hidden', 'true')
-      skip.hidden = !canSkip
-      skip.tabIndex = canSkip ? 0 : -1
-      layer.setAttribute('aria-hidden', String(!canSkip))
+      skip.hidden = false
+      skip.tabIndex = 0
       const hidePlaque = (): void => {
         plaqueTimer = 0
-        if (!disposed && layer.dataset.mode === 'prologue') plaque.hidden = true
+        if (layer.dataset.mode === 'prologue') plaque.hidden = true
       }
       if (handlers.reducedMotion()) hidePlaque()
       else plaqueTimer = window.setTimeout(hidePlaque, 240)
     },
 
     showCover(onCovered) {
-      if (disposed) return
       setMode('cover')
       plaque.hidden = false
       plaque.removeAttribute('aria-hidden')
@@ -110,25 +105,14 @@ export function createTitleUI(
       skip.tabIndex = -1
       coverTimer = window.setTimeout(() => {
         coverTimer = 0
-        if (!disposed && layer.dataset.mode === 'cover') onCovered()
+        if (layer.dataset.mode === 'cover') onCovered()
       }, handlers.reducedMotion() ? 0 : 320)
     },
 
     hide() {
-      if (disposed) return
       setMode('hidden')
       skip.hidden = true
       skip.tabIndex = -1
-    },
-
-    dispose() {
-      if (disposed) return
-      disposed = true
-      clearCoverTimer()
-      clearPlaqueTimer()
-      setBackgroundInert(false)
-      skip.removeEventListener('click', onSkip)
-      layer.remove()
     },
   }
 

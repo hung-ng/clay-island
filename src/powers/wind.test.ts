@@ -323,8 +323,18 @@ describe('Wind', () => {
   it('finishes its choreography inside the cooldown-plus-aftermath window', () => {
     const { ctx } = castContext('ground')
     const timeline = new Wind().cast(ctx)
+    const gust = ctx.island.group.getObjectByName('wind-gust')
+    const instanceDisposals = ['wind-leaves', 'wind-dust'].map(name => {
+      const mesh = gust?.getObjectByName(name)
+      if (!(mesh instanceof THREE.InstancedMesh)) throw new Error(`Missing ${name}`)
+      return vi.spyOn(mesh, 'dispose')
+    })
+
     timeline.update(10)
+
     expect(timeline.done).toBe(true)
+    expect(ctx.island.group.getObjectByName('wind-gust')).toBeUndefined()
+    for (const dispose of instanceDisposals) expect(dispose).toHaveBeenCalledOnce()
     expect(new Wind().cooldown).toBe(3)
   })
 })

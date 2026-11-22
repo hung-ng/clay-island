@@ -1,4 +1,6 @@
-export type Crater = { x: number; z: number; radius: number; depth: number }
+export type Crater = Readonly<{ x: number; z: number; radius: number; depth: number }>
+type SurfaceHeight = (x: number, z: number) => number
+const lipHeights = new WeakMap<Crater, WeakMap<SurfaceHeight, number>>()
 
 /**
  * How far the ejecta lip reaches past the rim, as a multiple of the crater radius.
@@ -50,8 +52,15 @@ function lipProfile(t: number): number {
  */
 function lipTargetY(
   crater: Crater,
-  surfaceY: (x: number, z: number) => number,
+  surfaceY: SurfaceHeight,
 ): number {
+  let heights = lipHeights.get(crater)
+  if (!heights) {
+    heights = new WeakMap()
+    lipHeights.set(crater, heights)
+  }
+  const cached = heights.get(surfaceY)
+  if (cached !== undefined) return cached
   let highest = Number.NEGATIVE_INFINITY
   for (let sample = 0; sample < 24; sample++) {
     const angle = (sample / 24) * Math.PI * 2
@@ -60,7 +69,9 @@ function lipTargetY(
       crater.z + Math.sin(angle) * crater.radius,
     ))
   }
-  return highest + LIP_BOOST
+  const height = highest + LIP_BOOST
+  heights.set(surfaceY, height)
+  return height
 }
 
 /**
@@ -79,27 +90,12 @@ function lipTargetY(
 export function craterOffset(
   x: number,
   z: number,
-  craters: Crater[],
-  surfaceY?: (x: number, z: number) => number,
+  craters: readonly Crater[],
+  surfaceY?: SurfaceHeight,
 ): number {
   const dig = craterBowlDepthAt(x, z, craters)
-  let raise = 0
-
-  for (const c of craters) {
-    const t = Math.hypot(x - c.x, z - c.z) / c.radius
-
-    if (surfaceY) {
-      const lip = lipProfile(t)
-      if (lip > 0) {
-        const wanted = Math.max(0, lipTargetY(c, surfaceY) - surfaceY(x, z)) * lip
-        raise = Math.max(raise, wanted)
-      }
-    }
-  }
-
-  // Each term is already the max across craters, so neither stacks; the bowl then
-  // simply cuts down through whatever the lip banked up.
-  return dig - raise
+  if (!surfaceY) return dig
+  return dig + surfaceY(x, z) - craterRimY(x, z, craters, surfaceY)
 }
 
 /**
@@ -113,16 +109,17 @@ export function craterOffset(
 export function craterRimY(
   x: number,
   z: number,
-  craters: Crater[],
-  surfaceY: (x: number, z: number) => number,
+  craters: readonly Crater[],
+  surfaceY: SurfaceHeight,
 ): number {
+  const base = surfaceY(x, z)
   let raise = 0
   for (const c of craters) {
     const lip = lipProfile(Math.hypot(x - c.x, z - c.z) / c.radius)
     if (lip <= 0) continue
-    raise = Math.max(raise, Math.max(0, lipTargetY(c, surfaceY) - surfaceY(x, z)) * lip)
+    raise = Math.max(raise, Math.max(0, lipTargetY(c, surfaceY) - base) * lip)
   }
-  return surfaceY(x, z) + raise
+  return base + raise
 }
 
 /** True if the point is inside any crater's rim — used by resolveTarget + pond fill. */

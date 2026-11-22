@@ -2,9 +2,8 @@ import type { PowerId } from '../core/events'
 import { MOMENTS } from '../discovery/moments'
 
 type TrayOptions = {
-  onArm(id: PowerId): void
+  onArm(id: PowerId): boolean
   onPhoto(): void
-  onCancel(): void
   cooldowns: () => Record<PowerId, number>
 }
 
@@ -49,6 +48,8 @@ function clamp01(value: number): number {
 }
 
 export function createTray(ui: HTMLElement, opts: TrayOptions): {
+  element: HTMLElement
+  handleKey(event: KeyboardEvent): void
   setCooldown(id: PowerId, t01: number): void
   setEnabled(id: PowerId, on: boolean): void
   setPhotoEnabled(on: boolean): void
@@ -162,12 +163,8 @@ export function createTray(ui: HTMLElement, opts: TrayOptions): {
   for (const control of controls.values()) sync(control)
   ui.appendChild(tray)
 
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      opts.onCancel()
-      return
-    }
-    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+  function handleKey(event: KeyboardEvent): void {
+    if (event.repeat) return
     if (event.key === 'p' || event.key === 'P') {
       if (photo.disabled) return
       event.preventDefault()
@@ -178,13 +175,14 @@ export function createTray(ui: HTMLElement, opts: TrayOptions): {
     const id = POWER_IDS[index]
     if (!id) return
     const control = controls.get(id)!
-    if (control.button.disabled) return
+    if (control.button.disabled || !opts.onArm(id)) return
     event.preventDefault()
     control.button.focus({ preventScroll: true })
-    opts.onArm(id)
-  })
+  }
 
   return {
+    element: tray,
+    handleKey,
     setCooldown(id, t01) {
       const control = controls.get(id)
       if (!control) return

@@ -101,7 +101,7 @@ export function createSettingsUI(ui: HTMLElement, options: SettingsUIOptions): S
   reducedRadio.value = 'reduced'
   reducedLabel.append(
     reducedRadio,
-    document.createTextNode(options.forcedLowFx ? 'Reduced (forced by link)' : 'Reduced'),
+    document.createTextNode(options.forcedLowFx ? 'Reduced (required)' : 'Reduced'),
   )
   qualityGroup.append(qualityLegend, enhancedLabel, reducedLabel)
   qualityGroup.disabled = options.forcedLowFx

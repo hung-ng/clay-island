@@ -124,7 +124,6 @@ export class DragTargeting {
     addEventListener('pointermove', this.movePointer)
     addEventListener('pointerup', this.releasePointer)
     addEventListener('pointercancel', this.cancelPointer)
-    document.addEventListener('keydown', this.handleKey)
   }
 
   arm(id: PowerId): void {
@@ -132,9 +131,8 @@ export class DragTargeting {
     if (this.activePower) this.cancel(false)
     if (pointerArm) this.pendingPointer = pointerArm
     this.activePower = id
-    this.focusOrigin = pointerArm?.button ?? (document.activeElement instanceof HTMLButtonElement
-      ? document.activeElement
-      : document.querySelector<HTMLButtonElement>(`button[data-power="${id}"]`))
+    this.focusOrigin = pointerArm?.button
+      ?? document.querySelector<HTMLButtonElement>(`button[data-power="${id}"]`)
     this.pointerOrigin = pointerArm?.button ?? null
     this.previousCursor = this.dom.style.cursor
     this.dom.style.cursor = 'crosshair'
@@ -213,7 +211,7 @@ export class DragTargeting {
     if (event.pointerId === this.activePointerId) this.cancel(false)
   }
 
-  private readonly handleKey = (event: KeyboardEvent): void => {
+  handleKey(event: KeyboardEvent): void {
     if (!this.activePower) return
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -221,6 +219,9 @@ export class DragTargeting {
       return
     }
     if (!this.keyboardMode) return
+    const target = event.target
+    if ((event.key === 'Enter' || event.key === ' ') && target !== this.focusOrigin
+      && target instanceof Element && target.closest('button, a[href], [role="button"]')) return
     if (event.key === 'Enter') {
       event.preventDefault()
       this.fire()

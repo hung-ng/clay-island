@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import type { EventBus } from '../core/events'
+import { EventBus } from '../core/events'
 import { RNG } from '../core/rng'
 import { WALK_RADIUS } from '../world/island'
 import type { Campfire, Hut, Pond, Tree } from '../world/objects'
@@ -897,9 +897,8 @@ describe('ground fruit gathering', () => {
     } as unknown as World
     villager.targetFruit = fruit
     const events: string[] = []
-    villager.bus = {
-      emit: (event: { type: string }) => events.push(event.type),
-    } as EventBus
+    villager.bus = new EventBus()
+    villager.bus.on(event => { events.push(event.type) })
 
     villager.performActivity(0.1, true, villager.world)
 

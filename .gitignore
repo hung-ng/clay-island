@@ -26,4 +26,6 @@ dist-ssr
 # Capture artifacts (scripts/video)
 output
 .playwright-cli
+playwright-report/
+test-results/
 scripts/

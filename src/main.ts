@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import type { PowerId } from './core/events'
 import { Sfx } from './audio/sfx'
 import { CameraController } from './camera/controller'
 import {
@@ -17,7 +16,6 @@ import {
 } from './celebration/state'
 import {
   canArmPower,
-  canSkipPrologue,
   initialAppFlow,
   simulatesGameplay,
   transitionAppFlow,
@@ -38,13 +36,6 @@ import { Nudge } from './powers/nudge'
 import { PowerManager } from './powers/power'
 import { Rain } from './powers/rain'
 import { Wind } from './powers/wind'
-import {
-  compareFramebuffers,
-  projectEmberMask,
-  readFramebuffer,
-  type EmberMask,
-  type Framebuffer,
-} from './prologue/audit'
 import { PROLOGUE_CLOUD_DRIFT } from './prologue/choreography'
 import { PrologueDirector } from './prologue/prologue'
 import { createScene } from './scene'
@@ -59,13 +50,13 @@ import {
 } from './ui/photo'
 import { createSettingsUI, type SettingsUI } from './ui/settings'
 import { createTitleUI } from './ui/title'
+import { showRenderStatus } from './ui/renderStatus'
 import { PALETTE, TIMING } from './ui/tokens'
-import { createTray } from './ui/tray'
+import { createTray, POWER_IDS } from './ui/tray'
 import { createInitialWorldBlueprint } from './world/blueprint'
 import { buildInitialWorld } from './world/initial'
 
 const ui = document.getElementById('ui')!
-const splash = document.getElementById('splash')!
 let storage: Storage | null = null
 try { storage = localStorage } catch { /* Persistence is optional. */ }
 
@@ -85,7 +76,8 @@ const {
   updateSky,
   applyDay,
   quality,
-  composer,
+  draw,
+  resizeEffects,
   lowFx,
 } = sceneBundle
 const groundProbe = new THREE.Vector3()
@@ -100,7 +92,6 @@ const cameraController = new CameraController({
     return island.sampleHeight(groundProbe.x, groundProbe.z)
   },
 })
-cameraController.lock('prologue')
 const dayClock = new DayClock(reducedMotion, GOLDEN_T, startup.dayCount)
 dayClock.onDayWrap = day => preferences.setDayCount(day)
 dayClock.setMode(
@@ -116,11 +107,9 @@ const { island, world } = gameplay
 stageRoot.add(island.group)
 island.group.visible = false
 
-let flow = initialAppFlow(startup.introSeen)
+let flow = initialAppFlow()
 let director: PrologueDirector | null = null
-let pendingNormalHandoff = false
-let renderedFinalPrologue = false
-let normalHandoffSwapped = false
+let handoff: 'final-prologue-frame' | 'swap-next-frame' | 'frozen-gameplay-frame' | null = null
 
 type ReplayRestore = {
   camera: CameraPose
@@ -130,13 +119,8 @@ type ReplayRestore = {
 
 let replayRestore: ReplayRestore | null = null
 
-const handoffAuditEnabled = new URLSearchParams(location.search).get('handoffAudit') === '1'
-let auditBefore: Framebuffer | null = null
-let auditMask: EmberMask | null = null
-
 const rng = new RNG(7)
 const fireRng = new RNG(13)
-const powerIds: readonly PowerId[] = ['meteor', 'lightning', 'rain', 'nudge', 'wind']
 const particles = new ParticleBurst(stageRoot)
 world.setChipFx((x, z) => particles.burst({
   x,
@@ -167,28 +151,39 @@ const powers = new PowerManager([new Meteor(), new Lightning(), new Rain(), new 
   reducedMotion,
 })
 const targeting = new DragTargeting(renderer.domElement, camera, island, world, (power, x, z) => {
-  powers.cast(power, x, z)
+  if (controlsAvailable() && !celebration?.active) powers.cast(power, x, z)
 }, (active) => {
   if (active) cameraController.lock('targeting')
   else cameraController.unlock('targeting')
 })
-let settingsOpen = false
+type Modal = 'journal' | 'settings' | 'photo'
+
+let rendererState: 'loading' | 'ready' | 'lost' | 'unavailable' = 'loading'
+let modalOwner: Modal | null = null
 let journalUI: JournalUI | null = null
 let celebration: CelebrationDirector | null = null
-let takePhoto: (() => void) | null = null
-let photoPreview: PhotoPreviewUI | null = null
-const modalOpen = (): boolean => settingsOpen
-  || Boolean(journalUI?.isOpen())
-  || Boolean(photoPreview?.isOpen())
+const controlsAvailable = (): boolean => (
+  rendererState === 'ready' && canArmPower(flow, modalOwner !== null)
+)
+
+function setModalOpen(modal: Modal, open: boolean): void {
+  if (open) {
+    modalOwner = modal
+    targeting.cancel(false)
+    cameraController.lock(modal)
+  } else {
+    if (modalOwner === modal) modalOwner = null
+    cameraController.unlock(modal)
+  }
+  tray.setPhotoEnabled(controlsAvailable())
+}
 const tray = createTray(ui, {
-  onPhoto: () => takePhoto?.(),
+  onPhoto: takePhoto,
   onArm: power => {
-    const celebrationActive = celebration?.active ?? false
-    if (!celebrationActive && canArmPower(flow, modalOpen())) {
-      targeting.arm(power)
-    }
+    if (!controlsAvailable() || celebration?.active || !powers.ready(power)) return false
+    targeting.arm(power)
+    return true
   },
-  onCancel: () => targeting.cancel(true),
   cooldowns: () => ({
     meteor: powers.cooldown01('meteor'),
     lightning: powers.cooldown01('lightning'),
@@ -197,11 +192,28 @@ const tray = createTray(ui, {
     wind: powers.cooldown01('wind'),
   }),
 })
-const trayElement = document.getElementById('tray')!
-trayElement.classList.add('gameplay-hidden')
-trayElement.inert = true
+document.addEventListener('keydown', event => {
+  if (!controlsAvailable() || event.defaultPrevented || event.isComposing
+    || event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.target instanceof HTMLElement && (
+    event.target.isContentEditable || event.target.closest('input, textarea, select, [role="textbox"]')
+  )) return
+
+  targeting.handleKey(event)
+  if (!event.defaultPrevented) tray.handleKey(event)
+})
 
 const sfx = new Sfx({ storage })
+const soundGesture = new AbortController()
+const unlockSound = (event: Event): void => {
+  if (!event.isTrusted) return
+  void sfx.unlock().then(running => {
+    if (running) soundGesture.abort()
+  })
+}
+for (const event of ['pointerup', 'keydown', 'click']) {
+  document.addEventListener(event, unlockSound, { capture: true, signal: soundGesture.signal })
+}
 sfx.attach(world.bus)
 world.setStepFoley(() => sfx.step())
 
@@ -212,17 +224,12 @@ const createPhotoCanvas = (width: number, height: number): PhotoCanvas => {
   canvas.height = height
   return canvas as unknown as PhotoCanvas
 }
-photoPreview = createPhotoPreview(ui, {
+const photoPreview: PhotoPreviewUI = createPhotoPreview(ui, {
   reducedMotion,
   createCanvas: createPhotoCanvas,
   download: downloadBlob,
   announce: photoAnnounce,
-  onOpenChange: (open) => {
-    if (open) {
-      targeting.cancel(true)
-      cameraController.lock('photo')
-    } else cameraController.unlock('photo')
-  },
+  onOpenChange: open => setModalOpen('photo', open),
 })
 const photoCapture = createPhotoCapture({
   renderer: {
@@ -234,24 +241,27 @@ const photoCapture = createPhotoCapture({
     pixelRatio: () => renderer.getPixelRatio(),
     setPixelRatio: value => renderer.setPixelRatio(value),
     setSize: (width, height) => renderer.setSize(width, height, false),
+    maxCaptureSize: () => {
+      const gl = renderer.getContext()
+      return Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+    },
   },
   // Reduced quality renders without the composer; resizing it would only
   // allocate capture-sized buffers that nothing reads.
-  composer: lowFx ? null : { setSize: (width, height) => composer.setSize(width, height) },
-  renderFrame: renderScene,
+  composer: lowFx ? null : { setSize: resizeEffects },
+  renderFrame: draw,
   day: () => dayClock.day,
   kind: () => dayClock.kind,
   createCanvas: createPhotoCanvas,
-  openPreview: photo => photoPreview?.open(photo),
+  openPreview: photo => photoPreview.open(photo),
   announce: photoAnnounce,
   onCaptured: () => {
-    sfx.unlock()
     sfx.shutter()
     if (!reducedMotion()) flash(PALETTE.cloud, 0.24, false)
   },
 })
-takePhoto = () => {
-  if (canArmPower(flow, modalOpen())) photoCapture.capture()
+function takePhoto(): void {
+  if (controlsAvailable()) photoCapture.capture()
 }
 
 const journal = new Journal(storage)
@@ -259,31 +269,19 @@ let settingsUI: SettingsUI | null = null
 journalUI = createJournalUI(ui, journal, {
   lowFx,
   reducedMotion,
-  onOpenChange: (open) => {
-    if (open) settingsUI?.close()
-    if (open) cameraController.lock('journal')
-    else cameraController.unlock('journal')
-  },
+  onOpenChange: open => setModalOpen('journal', open),
   onCelebrate: () => { celebration?.request() },
 })
 settingsUI = createSettingsUI(ui, {
   muted: sfx.muted,
-  quality: startup.quality,
-  forcedLowFx: startup.forcedLowFx,
+  quality: lowFx ? 'reduced' : 'enhanced',
+  forcedLowFx: startup.forcedLowFx || (lowFx && !startup.lowFx),
   autoRotate: startup.autoRotate,
   reducedMotion: reducedMotion(),
   timeOfDay: startup.timeOfDay,
   reducedMotionActive: reducedMotion,
-  onOpenChange(open) {
-    settingsOpen = open
-    if (open) {
-      targeting.cancel(true)
-      journalUI?.close()
-      cameraController.lock('settings')
-    } else cameraController.unlock('settings')
-  },
+  onOpenChange: open => setModalOpen('settings', open),
   onSoundChange(muted) {
-    sfx.unlock()
     sfx.setMuted(muted)
     settingsUI?.setMuted(sfx.muted)
   },
@@ -312,7 +310,14 @@ settingsUI = createSettingsUI(ui, {
   },
   onReplayIntro() { beginSettingsReplay() },
 })
-settingsUI.setVisible(false)
+function setGameplayControls(visible: boolean): void {
+  tray.element.classList.toggle('gameplay-hidden', !visible)
+  tray.element.inert = !visible
+  settingsUI?.setVisible(visible)
+  tray.setPhotoEnabled(visible && controlsAvailable())
+}
+
+setGameplayControls(false)
 const celebrationFireworks = new CelebrationFireworks(stageRoot, {
   lowFx,
   reducedMotion,
@@ -324,7 +329,7 @@ celebration = new CelebrationDirector({
   fireworks: celebrationFireworks,
   isGameplay: () => flow.phase === 'gameplay',
   toastsIdle: () => journalUI?.isToastIdle() ?? true,
-  modalsClosed: () => !settingsOpen && !(journalUI?.isOpen() ?? false),
+  modalsClosed: () => modalOwner === null,
   powerEffectsIdle: () => !powers.effectsActive,
   reducedMotion,
   onStatusChange: status => journalUI?.setCelebrationStatus(status),
@@ -342,7 +347,7 @@ celebration = new CelebrationDirector({
       cameraController.setTargetLift(0)
       cameraController.releaseAutoMotion('celebration')
     }
-    for (const power of powerIds) tray.setEnabled(power, !active)
+    for (const power of POWER_IDS) tray.setEnabled(power, !active)
   },
   onCameraAct: (act, centre) => {
     const spec = CELEBRATION_ACTS[act - 1]!
@@ -383,14 +388,13 @@ function createDirector(generation: number): PrologueDirector {
     camera: cameraController,
     reducedMotion,
     onCue: cue => sfx.prologue(cue.kind),
-    applyDay: (params, dt) => applyDay(params, dt),
     onFinished: () => {
       if (flow.generation !== generation || flow.phase !== 'prologue') return
       if (flow.mode === 'replay') {
         beginReplayOutboundCover(generation)
         return
       }
-      pendingNormalHandoff = true
+      handoff = 'final-prologue-frame'
     },
   })
 }
@@ -410,9 +414,7 @@ function beginSettingsReplay(): void {
     stagePosition: stageRoot.position.clone(),
     stageRotation: stageRoot.rotation.clone(),
   }
-  trayElement.classList.add('gameplay-hidden')
-  trayElement.inert = true
-  settingsUI?.setVisible(false)
+  setGameplayControls(false)
 
   titleUI.showCover(() => {
     if (
@@ -428,7 +430,7 @@ function beginSettingsReplay(): void {
     if (prologue === flow || prologue.phase !== 'prologue' || prologue.mode !== 'replay') return
     flow = prologue
     director = createDirector(flow.generation)
-    titleUI.showPrologue(true)
+    titleUI.showPrologue()
   })
 }
 
@@ -477,45 +479,18 @@ function beginReplayOutboundCover(generation: number): void {
       flow = gameplayFlow
       replayRestore = null
       titleUI.hide()
-      trayElement.classList.remove('gameplay-hidden')
-      trayElement.inert = false
-      settingsUI?.setVisible(true)
+      setGameplayControls(true)
     })
   })
 }
 
-function beginNormalPrologue(): void {
-  if (flow.phase !== 'title' || !director) return
-  const next = transitionAppFlow(flow, { type: 'begin' })
-  if (next === flow || next.phase !== 'prologue') return
-  flow = next
-  pendingNormalHandoff = false
-  renderedFinalPrologue = false
-  normalHandoffSwapped = false
-  auditBefore = null
-  auditMask = null
-  sfx.unlock()
-  titleUI.showPrologue(canSkipPrologue(flow))
-  island.group.visible = false
+function skipPrologue(): void {
+  if (flow.phase === 'prologue') director?.skip()
 }
 
-function skipNormalPrologue(): void {
-  if (!canSkipPrologue(flow)) return
-  director?.skip()
-}
-
-const titleUI = createTitleUI(ui, {
-  reducedMotion,
-  onSkip: skipNormalPrologue,
-})
-
-function startNormalPrologue(): void {
-  if (flow.phase !== 'title' || director) return
-  director = createDirector(flow.generation + 1)
-  beginNormalPrologue()
-}
-
-startNormalPrologue()
+const titleUI = createTitleUI(ui, { reducedMotion, onSkip: skipPrologue })
+director = createDirector(flow.generation)
+titleUI.showPrologue()
 
 function swapToFrozenGameplay(): boolean {
   if (!director || flow.phase !== 'prologue') return false
@@ -524,67 +499,19 @@ function swapToFrozenGameplay(): boolean {
   stageRoot.rotation.set(0, blueprint.stageRotationY, 0)
   director.dispose()
   director = null
-  normalHandoffSwapped = true
   return true
-}
-
-function captureAuditBefore(): void {
-  if (!handoffAuditEnabled || !director) return
-  auditBefore = readFramebuffer(renderer)
-  auditMask = projectEmberMask(
-    director.set.campfire.group,
-    camera,
-    auditBefore.width,
-    auditBefore.height,
-  )
-}
-
-function reportHandoffAudit(): void {
-  if (!handoffAuditEnabled || !auditBefore) return
-  const after = readFramebuffer(renderer)
-  if (after.width !== auditBefore.width || after.height !== auditBefore.height) {
-    console.error('handoff audit unavailable', {
-      reason: 'framebuffer resized during comparison',
-      before: { width: auditBefore.width, height: auditBefore.height },
-      after: { width: after.width, height: after.height },
-    })
-    return
-  }
-  const result = compareFramebuffers(
-    auditBefore.pixels,
-    after.pixels,
-    after.width,
-    after.height,
-    auditMask,
-  )
-  if (result.pass) console.info('handoff audit pass', result)
-  else console.error('handoff audit fail', result)
 }
 
 function finishNormalHandoff(): void {
   if (flow.phase !== 'prologue') return
-  const completedMode = flow.mode
   const next = transitionAppFlow(flow, { type: 'finishPrologue' })
   if (next === flow || next.phase !== 'gameplay') return
   flow = next
-  if (completedMode === 'first') preferences.markIntroSeen()
   titleUI.hide()
-  trayElement.classList.remove('gameplay-hidden')
-  trayElement.inert = false
-  settingsUI?.setVisible(true)
-  pendingNormalHandoff = false
-  renderedFinalPrologue = false
-  normalHandoffSwapped = false
-  auditBefore = null
-  auditMask = null
+  setGameplayControls(true)
+  handoff = null
 }
 
-function renderScene(): void {
-  if (lowFx) renderer.render(scene, camera)
-  else composer.render()
-}
-
-let first = true
 const clock = new QuantizedClock(TIMING.fps)
 const loop = new GameLoop(
   (dt) => {
@@ -614,14 +541,10 @@ const loop = new GameLoop(
     world.reseedForest(dt, rng, lowFx)
   },
   (dt) => {
-    const swappedThisFrame = pendingNormalHandoff
-      && renderedFinalPrologue
-      && !normalHandoffSwapped
-      && swapToFrozenGameplay()
+    if (handoff === 'swap-next-frame' && swapToFrozenGameplay()) handoff = 'frozen-gameplay-frame'
+    const frozenGameplay = handoff === 'frozen-gameplay-frame'
 
-    if (flow.phase === 'title' && !document.hidden) {
-      director?.updateTitlePreview(dt)
-    } else if (flow.phase === 'prologue' && !pendingNormalHandoff && !document.hidden) {
+    if (flow.phase === 'prologue' && handoff === null && !document.hidden) {
       director?.update(dt)
     }
 
@@ -631,21 +554,17 @@ const loop = new GameLoop(
       celebration?.update(dt)
       particles.update(dt)
       sparks?.update(dt)
-      for (const power of powerIds) tray.setCooldown(power, powers.cooldown01(power))
-      tray.setPhotoEnabled(canArmPower(flow, modalOpen()))
+      for (const power of POWER_IDS) tray.setCooldown(power, powers.cooldown01(power))
       world.updateFireLights(camera.position)
     }
 
-    const auditingHandoff = handoffAuditEnabled
-      && (pendingNormalHandoff || renderedFinalPrologue)
-    const freezeCamera = auditingHandoff || swappedThisFrame
-    if (!freezeCamera) {
+    if (!frozenGameplay) {
       shake.beginFrame(camera)
       cameraController.update(dt)
       shake.update(dt, camera)
     }
 
-    const ambientDt = auditingHandoff ? 0 : dt
+    const ambientDt = frozenGameplay ? 0 : dt
     const sweeping = !gameplayActive && flow.phase === 'prologue' && director !== null
     const dayParams = gameplayActive
       ? dayClock.sample()
@@ -660,26 +579,45 @@ const loop = new GameLoop(
     // stretches have visible motion rather than reading as a held frame.
     updateSky(ambientDt, sweeping ? PROLOGUE_CLOUD_DRIFT : 1)
     quality.update(ambientDt, cameraController.distance(), reducedMotion())
-    renderScene()
-
-    if (pendingNormalHandoff && !renderedFinalPrologue) {
-      captureAuditBefore()
-      renderedFinalPrologue = true
-    } else if (normalHandoffSwapped) {
-      reportHandoffAudit()
-      finishNormalHandoff()
+    try {
+      draw()
+    } catch (error) {
+      if (renderer.getContext().isContextLost()) pauseRendering('lost')
+      else {
+        pauseRendering('unavailable')
+        console.error('Clay Island rendering failed', error)
+      }
+      return
     }
 
-    if (first) {
-      first = false
-      splash.classList.add('gone')
+    if (handoff === 'final-prologue-frame') handoff = 'swap-next-frame'
+    else if (frozenGameplay) finishNormalHandoff()
+
+    if (rendererState === 'loading') {
+      rendererState = 'ready'
+      ui.inert = false
+      cameraController.unlock('renderer')
+      tray.setPhotoEnabled(controlsAvailable())
+      showRenderStatus('ready')
     }
   },
 )
-loop.start()
 const backgroundTicker = createBackgroundTicker(() => loop.backgroundTick())
-document.addEventListener('visibilitychange', () => {
+
+function pauseRendering(state: 'lost' | 'unavailable'): void {
+  rendererState = state
+  loop.stop()
+  backgroundTicker.stop()
+  targeting.cancel(false)
+  cameraController.lock('renderer')
+  tray.setPhotoEnabled(false)
+  ui.inert = true
+  showRenderStatus(state)
+}
+
+function syncVisibility(): void {
   world.foleyMuted = document.hidden
+  if (rendererState === 'lost' || rendererState === 'unavailable') return
   if (document.hidden && simulatesGameplay(flow)) {
     loop.setBackground(true)
     backgroundTicker.start()
@@ -687,7 +625,20 @@ document.addEventListener('visibilitychange', () => {
     backgroundTicker.stop()
     loop.setBackground(false)
   }
+}
+
+renderer.domElement.addEventListener('webglcontextlost', event => {
+  event.preventDefault()
+  pauseRendering('lost')
 })
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  if (rendererState !== 'lost') return
+  rendererState = 'loading'
+  loop.start()
+  syncVisibility()
+})
+document.addEventListener('visibilitychange', syncVisibility)
+loop.start()
 
 // Dev-only handle for scripted capture (scripts/video). Vite strips this
 // block from production builds.
@@ -713,8 +664,7 @@ if (import.meta.env.DEV) {
       sfx,
       tray,
       flow: () => flow,
-      begin: beginNormalPrologue,
-      skipIntro: skipNormalPrologue,
+      skipIntro: skipPrologue,
       /** Island-local ground point to CSS pixel coordinates. */
       toScreen(x: number, z: number, lift = 0) {
         projected.set(x, island.sampleHeight(x, z) + lift, z)

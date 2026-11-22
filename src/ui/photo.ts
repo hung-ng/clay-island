@@ -3,7 +3,7 @@ import { createModalBackground } from './modal'
 import { PALETTE } from './tokens'
 
 /** Capture is capped here; aspect follows the live canvas. */
-export const CAPTURE_MAX_WIDTH = 2560
+const CAPTURE_MAX_EDGE = 2560
 
 export type PostcardLayout = {
   outerWidth: number
@@ -91,6 +91,7 @@ export type CaptureRenderer = {
   pixelRatio(): number
   setPixelRatio(value: number): void
   setSize(width: number, height: number): void
+  maxCaptureSize?(): number
 }
 
 export type CaptureComposer = { setSize(width: number, height: number): void }
@@ -126,8 +127,14 @@ export function createPhotoCapture(options: PhotoCaptureOptions): { capture(): v
   function capture(): void {
     const previous = options.renderer.size()
     const previousRatio = options.renderer.pixelRatio()
-    const width = CAPTURE_MAX_WIDTH
-    const height = Math.max(1, Math.round((width * previous.height) / previous.width))
+    if (previous.width <= 0 || previous.height <= 0) {
+      options.announce('Photo failed')
+      return
+    }
+    const maxEdge = Math.min(CAPTURE_MAX_EDGE, options.renderer.maxCaptureSize?.() ?? CAPTURE_MAX_EDGE)
+    const scale = maxEdge / Math.max(previous.width, previous.height)
+    const width = Math.max(1, Math.round(previous.width * scale))
+    const height = Math.max(1, Math.round(previous.height * scale))
     const day = options.day()
     const kind = options.kind()
     let source: PhotoCanvas

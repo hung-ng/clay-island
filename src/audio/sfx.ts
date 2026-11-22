@@ -99,24 +99,24 @@ export class Sfx {
     }
   }
 
-  unlock(): void {
-    if (this.context) {
-      void this.context.resume()
-      return
-    }
+  async unlock(): Promise<boolean> {
     try {
-      const context = new AudioContext()
-      const master = context.createGain()
-      master.gain.value = this.mutedValue ? 0 : 0.72
-      master.connect(context.destination)
-      this.context = context
-      this.master = master
-      this.noiseBuffer = this.createNoiseBuffer(context)
-      this.startAmbient()
-      void context.resume()
+      if (!this.context) {
+        const context = new AudioContext()
+        const master = context.createGain()
+        master.gain.value = this.mutedValue ? 0 : 0.72
+        master.connect(context.destination)
+        this.noiseBuffer = this.createNoiseBuffer(context)
+        this.context = context
+        this.master = master
+      }
+      const context = this.context
+      if (context.state !== 'running') await context.resume()
+      if (this.context !== context || context.state !== 'running') return false
+      if (!this.ambientGain) this.startAmbient()
+      return true
     } catch {
-      this.context = null
-      this.master = null
+      return false
     }
   }
 
@@ -187,7 +187,7 @@ export class Sfx {
    * impacts duck it.
    */
   update(dt: number, nightLevel: number, burning: number): void {
-    if (!this.context || !this.ambientGain || dt <= 0) return
+    if (!this.ready() || !this.ambientGain || dt <= 0) return
     const day = 1 - nightLevel
     this.birdTimer -= dt
     if (this.birdTimer <= 0) {
@@ -235,10 +235,13 @@ export class Sfx {
     void this.context?.close()
     this.context = null
     this.master = null
+    this.ambientGain = null
   }
 
   private ready(): { context: AudioContext; master: GainNode } | null {
-    return this.context && this.master ? { context: this.context, master: this.master } : null
+    return this.context?.state === 'running' && this.master
+      ? { context: this.context, master: this.master }
+      : null
   }
 
   private onEvent(event: GameEvent): void {
