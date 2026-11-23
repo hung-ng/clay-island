@@ -106,23 +106,24 @@ export class GroundCover {
     this.addLayer(pebbleGeometry, clayMaterial(PALETTE.unmodulated), pebbles, () => (
       new THREE.Color(PALETTE.stone).lerp(new THREE.Color(PALETTE.cloud), rng.range(0, 0.35))
     ))
-    this.addFlowerPatch(pebbleGeometry)
+    this.addMeadowFlowers(pebbleGeometry)
   }
 
-  private addFlowerPatch(pebbleGeometry: THREE.BufferGeometry): void {
+  private addMeadowFlowers(pebbleGeometry: THREE.BufferGeometry): void {
     const rng = new RNG(61)
-    const flowers = Array.from({ length: 15 }, (_, index) => {
-      const angle = index * 2.4
-      const distance = Math.sqrt((index + 0.5) / 15)
+    const clusters = [{ x: 9.2, z: 7.5 }, { x: 8, z: -8.7 }]
+    const flowers = clusters.flatMap(({ x, z }, cluster) => Array.from({ length: 6 }, (_, index) => {
+      const angle = index * 2.4 + cluster
+      const distance = Math.sqrt((index + 0.5) / 6) * rng.range(1, 1.6)
       return {
-        x: 9.2 + Math.cos(angle) * 1.7 * distance,
-        z: 0.9 + Math.sin(angle) * 1.9 * distance,
+        x: x + Math.cos(angle) * distance,
+        z: z + Math.sin(angle) * distance,
         lift: 0,
-        scale: rng.range(0.76, 1.5),
+        scale: rng.range(0.35, 0.54),
         tilt: rng.range(-0.22, 0.22),
         yaw: rng.range(0, Math.PI * 2),
       }
-    })
+    }))
     const stems = new THREE.CylinderGeometry(0.032, 0.04, 0.5, 6).translate(0, 0.24, 0)
     const centres = new THREE.SphereGeometry(0.11, 8, 6).scale(1, 0.6, 1).translate(0, 0.55, 0)
     const tint = [PALETTE.cloud, PALETTE.wildflower, PALETTE.smockC].map(color => new THREE.Color(color))
@@ -130,9 +131,9 @@ export class GroundCover {
     const pollen = new THREE.Color(PALETTE.ember)
     const stone = new THREE.Color(PALETTE.stone)
     const stones = [
-      { x: 10.4, z: -0.35, scale: 5.6 },
-      { x: 10.9, z: -0.1, scale: 3.4 },
-      { x: 8.4, z: 2.65, scale: 4.4 },
+      { x: 9.85, z: 8.2, scale: 5.6 },
+      { x: 10.3, z: 8.55, scale: 3.4 },
+      { x: 8.8, z: -9.1, scale: 4.4 },
     ].map(item => ({ ...item, lift: 0.05, tilt: rng.range(-0.32, 0.32), yaw: rng.range(0, Math.PI * 2) }))
     const material = clayMaterial(PALETTE.unmodulated)
     this.addLayer(stems, material, flowers, () => leaf)
