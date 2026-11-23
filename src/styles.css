@@ -274,6 +274,10 @@ body {
   cursor: grabbing;
 }
 
+.power[data-tap-armed]:not(:disabled) {
+  box-shadow: inset 0 0 0 3px var(--terracotta);
+}
+
 .power-shell:has(.power[data-cancel-target]) {
   background: color-mix(in srgb, var(--paper) 82%, var(--terracotta));
   box-shadow:
@@ -1488,19 +1492,37 @@ body {
   bottom: 116px;
   min-width: 132px;
   padding: 5px 10px 6px;
-  transform: translate(-50%, 5px) rotate(-1deg);
+  transform: translateX(-50%);
   border: 1px solid var(--ink-soft);
   border-radius: 7px 4px 8px 5px;
   background: var(--paper);
   opacity: 0;
   color: var(--ink-soft);
   text-align: center;
-  transition: opacity 140ms ease, transform 140ms ease;
 }
 
-.target-readout.active {
-  transform: translate(-50%, 0) rotate(-1deg);
+#ui > .target-readout {
+  pointer-events: none;
+}
+
+.target-readout.active,
+.target-readout.teaching {
   opacity: 1;
+}
+
+.target-readout.teaching {
+  transition: opacity 200ms ease;
+}
+
+.target-name,
+.target-instruction {
+  display: block;
+  white-space: nowrap;
+}
+
+.target-instruction {
+  color: var(--ink);
+  font-weight: 650;
 }
 
 /* Focus is visible and unmistakable — a hand-drawn ring, not a browser default. */

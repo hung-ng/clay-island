@@ -58,12 +58,13 @@ export class PowerManager {
 
   get effectsActive(): boolean { return this.timelines.length > 0 }
 
-  cast(id: PowerId, x: number, z: number): void {
+  cast(id: PowerId, x: number, z: number): boolean {
     const power = this.powers.get(id)
-    if (!power || !this.ready(id)) return
+    if (!power || !this.ready(id)) return false
     const kind = this.context.world.resolveTarget(x, z)
     this.timelines.push(power.cast({ ...this.context, x, z, kind, power: id }))
     this.cooldowns.set(id, power.cooldown)
+    return true
   }
 
   ready(id: PowerId): boolean {

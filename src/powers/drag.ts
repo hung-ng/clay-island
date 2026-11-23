@@ -11,7 +11,10 @@ type PointerArm = {
   clientX: number
   clientY: number
   button: HTMLButtonElement
+  touch: boolean
 }
+
+const TAP_SLOP = 10
 
 const TARGET_LABELS: Record<TargetKind, string> = {
   ground: 'over open ground',
@@ -80,10 +83,15 @@ export class DragTargeting {
   private readonly islandWorldRotation = new THREE.Quaternion()
   private readonly reticle: THREE.Mesh<THREE.RingGeometry, THREE.MeshToonMaterial>
   private readonly liveRegion: HTMLDivElement
+  private readonly targetName: HTMLSpanElement
+  private readonly instruction: HTMLSpanElement
   private activePower: PowerId | null = null
   private activePointerId: number | null = null
   private pendingPointer: PointerArm | null = null
+  private touchStart: PointerArm | null = null
+  private awaitingTap = false
   private keyboardMode = false
+  private teaching = false
   private validTarget = false
   private targetKind: TargetKind = 'ground'
   private targetX = 0
@@ -117,6 +125,11 @@ export class DragTargeting {
     this.liveRegion.setAttribute('role', 'status')
     this.liveRegion.setAttribute('aria-live', 'polite')
     this.liveRegion.setAttribute('aria-atomic', 'true')
+    this.targetName = document.createElement('span')
+    this.targetName.className = 'target-name'
+    this.instruction = document.createElement('span')
+    this.instruction.className = 'target-instruction'
+    this.liveRegion.append(this.targetName, this.instruction)
     const overlay = document.getElementById('ui') ?? document.body
     overlay.appendChild(this.liveRegion)
 
@@ -129,7 +142,7 @@ export class DragTargeting {
   arm(id: PowerId): void {
     const pointerArm = this.pendingPointer?.id === id ? this.pendingPointer : null
     if (this.activePower) this.cancel(false)
-    if (pointerArm) this.pendingPointer = pointerArm
+    this.pendingPointer = null
     this.activePower = id
     this.focusOrigin = pointerArm?.button
       ?? document.querySelector<HTMLButtonElement>(`button[data-power="${id}"]`)
@@ -137,18 +150,33 @@ export class DragTargeting {
     this.previousCursor = this.dom.style.cursor
     this.dom.style.cursor = 'crosshair'
     this.liveRegion.classList.add('active')
+    this.liveRegion.classList.remove('teaching')
+    this.instruction.textContent = ''
     this.onActiveChange?.(true)
 
     if (pointerArm) {
       this.keyboardMode = false
       this.activePointerId = pointerArm.pointerId
+      this.touchStart = pointerArm.touch ? pointerArm : null
       this.updateFromPointer(pointerArm.clientX, pointerArm.clientY)
       return
     }
 
     this.keyboardMode = true
     this.activePointerId = null
+    if (this.teaching) this.instruction.textContent = 'Arrows to aim · Enter to cast'
     this.setTarget(0, 0)
+  }
+
+  setTeaching(visible: boolean): void {
+    this.teaching = visible
+    if (!this.activePower) this.showIdleHint()
+  }
+
+  private showIdleHint(): void {
+    this.liveRegion.classList.toggle('teaching', this.teaching)
+    this.targetName.textContent = ''
+    this.instruction.textContent = this.teaching ? 'Drag a power onto the island' : ''
   }
 
   cancel(returnFocus = false): void {
@@ -157,13 +185,16 @@ export class DragTargeting {
     this.activePower = null
     this.activePointerId = null
     this.pendingPointer = null
+    this.touchStart = null
+    this.awaitingTap = false
     this.keyboardMode = false
     this.validTarget = false
     this.reticle.visible = false
+    this.pointerOrigin?.removeAttribute('data-tap-armed')
     this.pointerOrigin = null
     this.dom.style.cursor = this.previousCursor
     this.liveRegion.classList.remove('active')
-    this.liveRegion.textContent = ''
+    this.showIdleHint()
     if (returnFocus) this.focusOrigin?.focus({ preventScroll: true })
     this.focusOrigin = null
     this.onActiveChange?.(false)
@@ -176,9 +207,15 @@ export class DragTargeting {
   }
 
   private readonly capturePointerArm = (event: PointerEvent): void => {
+    if (!event.isPrimary || event.button !== 0) return
+    if (this.awaitingTap && event.target === this.dom && this.activePointerId === null) {
+      this.activePointerId = event.pointerId
+      this.updateFromPointer(event.clientX, event.clientY)
+      return
+    }
     const button = powerButton(event.target)
     const id = button?.dataset.power as PowerId | undefined
-    if (!button || !id || event.button !== 0) {
+    if (!button || !id) {
       this.pendingPointer = null
       return
     }
@@ -188,18 +225,30 @@ export class DragTargeting {
       clientX: event.clientX,
       clientY: event.clientY,
       button,
+      touch: event.pointerType === 'touch',
     }
   }
 
   private readonly movePointer = (event: PointerEvent): void => {
     if (!this.activePower || this.keyboardMode || event.pointerId !== this.activePointerId) return
+    this.checkTapMovement(event)
     this.updateFromPointer(event.clientX, event.clientY)
   }
 
   private readonly releasePointer = (event: PointerEvent): void => {
     if (!this.activePower || this.keyboardMode || event.pointerId !== this.activePointerId) return
+    this.checkTapMovement(event)
     this.updateFromPointer(event.clientX, event.clientY)
     if (this.cancelPreview) {
+      if (this.touchStart) {
+        this.touchStart = null
+        this.activePointerId = null
+        this.awaitingTap = true
+        this.setCancelPreview(false)
+        this.pointerOrigin?.setAttribute('data-tap-armed', '')
+        this.instruction.textContent = 'Tap the island to cast'
+        return
+      }
       this.cancel(false)
       return
     }
@@ -209,6 +258,12 @@ export class DragTargeting {
 
   private readonly cancelPointer = (event: PointerEvent): void => {
     if (event.pointerId === this.activePointerId) this.cancel(false)
+  }
+
+  private checkTapMovement(event: PointerEvent): void {
+    if (this.touchStart && Math.hypot(
+      event.clientX - this.touchStart.clientX, event.clientY - this.touchStart.clientY,
+    ) > TAP_SLOP) this.touchStart = null
   }
 
   handleKey(event: KeyboardEvent): void {
@@ -258,6 +313,13 @@ export class DragTargeting {
     this.setCancelPreview(mode === 'cancel')
     if (this.cancelPreview) return
 
+    if (document.elementFromPoint(clientX, clientY) !== this.dom) {
+      this.validTarget = false
+      this.reticle.visible = false
+      this.targetName.textContent = 'Move over the island'
+      return
+    }
+
     const rect = this.dom.getBoundingClientRect()
     this.pointer.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -270,7 +332,7 @@ export class DragTargeting {
     if (!hit) {
       this.validTarget = false
       this.reticle.visible = false
-      this.liveRegion.textContent = 'Move over the island'
+      this.targetName.textContent = 'Move over the island'
       return
     }
     const local = this.island.group.worldToLocal(hit.point.clone())
@@ -286,13 +348,13 @@ export class DragTargeting {
     if (active) {
       this.validTarget = false
       this.reticle.visible = false
-      this.liveRegion.textContent = 'Release to cancel'
+      this.targetName.textContent = this.touchStart ? '' : 'Release to cancel'
       return
     }
 
     // Force the next raycast to restore its visible target label even when the
     // pointer returns to the same target kind it was over before cancellation.
-    this.liveRegion.textContent = ''
+    this.targetName.textContent = ''
   }
 
   private setTarget(x: number, z: number): void {
@@ -305,9 +367,9 @@ export class DragTargeting {
   }
 
   private setTargetKind(kind: TargetKind): void {
-    if (kind === this.targetKind && this.liveRegion.textContent) return
+    if (kind === this.targetKind && this.targetName.textContent === TARGET_LABELS[kind]) return
     this.targetKind = kind
-    this.liveRegion.textContent = TARGET_LABELS[kind]
+    this.targetName.textContent = TARGET_LABELS[kind]
   }
 
   private fire(): void {

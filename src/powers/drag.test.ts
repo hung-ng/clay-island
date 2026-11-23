@@ -51,12 +51,13 @@ describe('camera-lock activity', () => {
     class FakeButton {
       focus(): void {}
     }
-    const classList = { add: vi.fn(), remove: vi.fn() }
+    const classList = { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() }
     const liveRegion = {
       className: '',
       classList,
       textContent: '',
       setAttribute: vi.fn(),
+      append: vi.fn(),
     }
     const context = {
       createLinearGradient: () => ({ addColorStop: vi.fn() }),
@@ -72,7 +73,8 @@ describe('camera-lock activity', () => {
       addEventListener: vi.fn(),
       querySelector: vi.fn(),
       getElementById: () => ({ appendChild: vi.fn() }),
-      createElement: (tag: string) => tag === 'canvas' ? canvas : liveRegion,
+      createElement: (tag: string) => tag === 'canvas' ? canvas
+        : tag === 'div' ? liveRegion : { textContent: '' },
     })
     vi.stubGlobal('addEventListener', vi.fn())
 

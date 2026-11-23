@@ -33,6 +33,69 @@ test('can play from the opening title, unlock sound, and replay from Settings', 
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
 })
 
+test('teaches keyboard casting until the first cast and remembers it on reload', async ({ page }) => {
+  await enterGame(page)
+  const status = page.locator('.target-readout')
+  const target = status.locator('.target-name')
+  const instruction = status.locator('.target-instruction')
+  await expect(instruction).toHaveText('Drag a power onto the island')
+
+  await page.keyboard.press('5')
+  await expect(target).toHaveText('over the campfire')
+  await expect(instruction).toHaveText('Arrows to aim · Enter to cast')
+  await page.keyboard.press('Escape')
+  await expect(instruction).toHaveText('Drag a power onto the island')
+
+  await page.keyboard.press('5')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Nudge' })).toBeDisabled()
+  await expect(instruction).toBeEmpty()
+
+  await enterGame(page)
+  await expect(instruction).toBeEmpty()
+  await page.keyboard.press('5')
+  await expect(target).toHaveText('over the campfire')
+})
+
+test('casts a drag onto the island and cancels a drag back to the tray', async ({ page }) => {
+  await enterGame(page)
+  const nudge = page.getByRole('button', { name: 'Nudge' })
+  const box = (await nudge.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  const status = page.locator('.target-readout')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(400, 220)
+  await expect(status.locator('.target-name')).toHaveText(/^over /)
+  await page.mouse.move(x, y)
+  await expect(status.locator('.target-name')).toHaveText('Release to cancel')
+  await page.mouse.up()
+  await expect(nudge).toBeEnabled()
+
+  await page.mouse.down()
+  await page.mouse.move(400, 220)
+  await page.mouse.up()
+  await expect(nudge).toBeDisabled()
+  await expect(status.locator('.target-instruction')).toBeEmpty()
+})
+
+test.describe('touch casting', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('arms a tapped power and casts on the next island tap', async ({ page }) => {
+    await enterGame(page)
+    const nudge = page.getByRole('button', { name: 'Nudge' })
+    const instruction = page.locator('.target-instruction')
+    await nudge.tap()
+    await expect(instruction).toHaveText('Tap the island to cast')
+    await expect(nudge).toBeEnabled()
+    await page.touchscreen.tap(195, 390)
+    await expect(nudge).toBeDisabled()
+    await expect(instruction).toBeEmpty()
+  })
+})
+
 test.describe('gameplay dialogs', () => {
   test.beforeEach(async ({ page }) => {
     await enterGame(page)

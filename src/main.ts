@@ -153,7 +153,10 @@ const powers = new PowerManager([new Meteor(), new Lightning(), new Rain(), new 
   reducedMotion,
 })
 const targeting = new DragTargeting(renderer.domElement, camera, island, world, (power, x, z) => {
-  if (controlsAvailable() && !celebration?.active) powers.cast(power, x, z)
+  if (controlsAvailable() && !celebration?.active && powers.cast(power, x, z)) {
+    preferences.recordCast()
+    targeting.setTeaching(false)
+  }
 }, (active) => {
   if (active) cameraController.lock('targeting')
   else cameraController.unlock('targeting')
@@ -177,6 +180,7 @@ function setModalOpen(modal: Modal, open: boolean): void {
     if (modalOwner === modal) modalOwner = null
     cameraController.unlock(modal)
   }
+  syncCastHint()
   tray.setPhotoEnabled(controlsAvailable())
 }
 const tray = createTray(ui, {
@@ -317,7 +321,12 @@ function setGameplayControls(visible: boolean): void {
   tray.element.classList.toggle('gameplay-hidden', !visible)
   tray.element.inert = !visible
   settingsUI?.setVisible(visible)
+  syncCastHint()
   tray.setPhotoEnabled(visible && controlsAvailable())
+}
+
+function syncCastHint(): void {
+  targeting.setTeaching(canArmPower(flow, modalOwner !== null) && !preferences.hasCast)
 }
 
 setGameplayControls(false)

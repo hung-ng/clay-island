@@ -18,6 +18,7 @@ const ROTATE_KEY = 'clayisland.autoRotate'
 const MOTION_KEY = 'clayisland.reducedMotion'
 const TIME_OF_DAY_KEY = 'clayisland.timeOfDay'
 const DAY_COUNT_KEY = 'clayisland.dayCount'
+const FIRST_CAST_KEY = 'clayisland.firstCast'
 
 function read(storage: PreferenceStorage | null, key: string): string | null {
   try { return storage?.getItem(key) ?? null } catch { return null }
@@ -35,6 +36,7 @@ export class Preferences {
   private reducedMotionValue: boolean
   private timeOfDayValue: TimeOfDayMode
   private dayCountValue: number
+  private firstCastValue: boolean
   private readonly forced: boolean
 
   constructor(
@@ -51,6 +53,7 @@ export class Preferences {
     this.timeOfDayValue = timeOfDay === 'day' || timeOfDay === 'night' ? timeOfDay : 'auto'
     const dayCount = Number.parseInt(read(storage, DAY_COUNT_KEY) ?? '', 10)
     this.dayCountValue = Number.isInteger(dayCount) && dayCount >= 1 ? dayCount : 1
+    this.firstCastValue = read(storage, FIRST_CAST_KEY) === 'true'
   }
 
   get snapshot(): PreferencesSnapshot {
@@ -96,4 +99,11 @@ export class Preferences {
     try { this.storage?.setItem(DAY_COUNT_KEY, String(count)) } catch { /* session-only */ }
   }
 
+  get hasCast(): boolean { return this.firstCastValue }
+
+  recordCast(): void {
+    if (this.firstCastValue) return
+    this.firstCastValue = true
+    try { this.storage?.setItem(FIRST_CAST_KEY, 'true') } catch { /* session-only */ }
+  }
 }
