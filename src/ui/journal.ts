@@ -98,6 +98,17 @@ export function createJournalUI(
   celebrateButton.hidden = true
   celebrateButton.setAttribute('aria-live', 'polite')
 
+  const hoverMedia = window.matchMedia('(any-hover: hover)')
+  let selected: Moment | null = null
+  let hovered: Moment | null = null
+  let focused: Moment | null = null
+  const syncHint = (): void => {
+    const moment = hovered ?? focused ?? selected
+    hint.textContent = moment
+      ? (journal.has(moment.id) ? moment.title : moment.hint)
+      : 'Choose a print for a clue'
+  }
+
   const tiles = MOMENTS.map((moment, index) => {
     const button = document.createElement('button')
     button.type = 'button'
@@ -107,16 +118,31 @@ export function createJournalUI(
     button.setAttribute('role', 'gridcell')
     grid.appendChild(button)
 
-    const showHint = (): void => {
-      hint.textContent = journal.has(moment.id) ? moment.title : moment.hint
-    }
-    const clearHint = (): void => {
-      hint.textContent = ''
-    }
-    button.addEventListener('focus', showHint)
-    button.addEventListener('blur', clearHint)
-    button.addEventListener('pointerenter', showHint)
-    button.addEventListener('pointerleave', clearHint)
+    button.setAttribute('aria-selected', 'false')
+    button.addEventListener('focus', () => {
+      focused = moment
+      syncHint()
+    })
+    button.addEventListener('blur', () => {
+      focused = null
+      syncHint()
+    })
+    button.addEventListener('pointerenter', event => {
+      if (!hoverMedia.matches || event.pointerType === 'touch') return
+      hovered = moment
+      syncHint()
+    })
+    button.addEventListener('pointerleave', () => {
+      if (hovered !== moment) return
+      hovered = null
+      syncHint()
+    })
+    button.addEventListener('click', () => {
+      selected = moment
+      hovered = null
+      for (const tile of tiles) tile.setAttribute('aria-selected', String(tile === button))
+      syncHint()
+    })
     return button
   })
 
@@ -147,7 +173,9 @@ export function createJournalUI(
     setBackgroundInert(open)
 
     if (open) {
-      hint.textContent = ''
+      hovered = null
+      focused = null
+      syncHint()
       layer.hidden = false
       requestAnimationFrame(() => layer.classList.add('open'))
     } else {
@@ -275,6 +303,7 @@ export function createJournalUI(
         }
       })
       count.textContent = `${unlocked.size} of ${MOMENTS.length} moments`
+      syncHint()
       syncCelebrationReward()
     },
     setCelebrationStatus(status) {

@@ -1179,6 +1179,11 @@ body {
     inset -2px -2px 0 rgb(255 250 242 / 26%);
 }
 
+.moment-tile[aria-selected='true']:not(:focus-visible) {
+  outline: 2px solid var(--ink-soft);
+  outline-offset: -2px;
+}
+
 .moment-tile.unlocked:hover::before,
 .moment-tile.unlocked:focus-visible::before {
   transform: translateY(-4px);
@@ -1215,8 +1220,9 @@ body {
   z-index: 2;
   min-height: 1.2em;
   margin: 0;
-  color: var(--ink-soft);
+  color: var(--ink);
   font-size: 12px;
+  font-weight: 650;
   text-align: center;
   pointer-events: none;
 }

@@ -104,6 +104,29 @@ test.describe('touch casting', () => {
     await expect(nudge).toBeDisabled()
     await expect(instruction).toBeEmpty()
   })
+
+  test('keeps a tapped Journal clue until another print is chosen', async ({ page }) => {
+    await enterGame(page)
+    await page.getByRole('button', { name: /^Journal/ }).tap()
+    const clue = page.locator('.journal-hint')
+    const prints = page.getByRole('gridcell')
+    await expect(clue).toHaveText('Choose a print for a clue')
+
+    const first = prints.nth(0)
+    await first.tap()
+    await expect(first).toHaveAttribute('aria-selected', 'true')
+    const firstClue = 'Electricity and water. What could go wrong.'
+    await expect(clue).toHaveText(firstClue)
+    const heading = (await page.getByRole('heading', { name: 'Journal' }).boundingBox())!
+    await page.touchscreen.tap(heading.x + heading.width / 2, heading.y + heading.height / 2)
+    await expect(clue).toHaveText(firstClue)
+
+    const second = prints.nth(1)
+    await second.tap()
+    await expect(first).toHaveAttribute('aria-selected', 'false')
+    await expect(second).toHaveAttribute('aria-selected', 'true')
+    await expect(clue).toHaveText('The fire was already lit. It could be more lit.')
+  })
 })
 
 test.describe('gameplay dialogs', () => {
