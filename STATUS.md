@@ -1,10 +1,10 @@
 # Project Status
 
-**Current goal:** Finish the intro time-lapse — a 17-second prologue where three days and nights pass while villagers build continuously.
+**Current goal.** Finish verification of the playtest polish branch before merge.
 
-**Last done:** Rebuilt the prologue as a time-lapse: three shaped day/night cycles driven through the pure `sampleAt()` so sky, clouds, sun position, shadows, stars, and fireflies all sweep together; varied cycle lengths so it reads as a progression rather than a loop; continuous hut growth and villager work circuits replacing the old stop-motion beats; trees growing across the full run with three felled for timber and regrown; campfire built during the first night with a live flickering flame. Fixed the Begin flash by starting and ending the sweep on `GOLDEN_T`, where the title already sits. Fixed reduced-motion islet bobbing and routed ambient fire ticks through the duckable ambient bus. 688 tests, TypeScript, production build, and browser smoke checks pass.
+**Last done.** Reframed desktop and phone gameplay, added first-cast guidance, and cut the intro to twelve seconds. The intro opens on the title, follows hut construction and the night campfire, then returns to the gameplay camera. The branch also carries the power, clay art, and HUD polish from playtesting.
 
-**Next step:** None for this review. The intro was checked in the browser after the prologue refactor; future visual tuning can revisit chop readability, `PROLOGUE_CLOUD_DRIFT = 14`, and dawn sky redraw cadence if playtesting calls for it.
+**Next step.** Complete the merge review and run the pre-push checks when publishing.
 
 **Blockers:** None.
 

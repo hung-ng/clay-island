@@ -11,7 +11,9 @@ npm ci
 npm run dev
 ```
 
-Keyboard play is built in: press `1`, `2`, `3`, `4`, or `5` to arm a power, move the reticle with the arrow keys, and press `Enter` to cast. The journal is a focus-trapped dialog with an arrow-key tile grid.
+Drag a power from the tray onto the island to cast. On touch, you can also tap a power, then tap a spot on the island.
+
+To play with the keyboard, press `1`, `2`, `3`, `4`, or `5` to arm a power, move the reticle with the arrow keys, and press `Enter` to cast. The journal is a focus-trapped dialog with an arrow-key tile grid.
 
 ## What makes it tick
 
