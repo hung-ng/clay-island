@@ -141,8 +141,9 @@ world.setChipFx((x, z) => particles.burst({
 const sparks = lowFx ? null : new ParticleBurst(stageRoot, 360, 97, { glow: 2.8, radius: 0.08 })
 const shake = new Shake(reducedMotion)
 const meteor = new Meteor(camera)
+const wind = new Wind()
 const nudge = new Nudge()
-const powers = new PowerManager([meteor, new Lightning(), new Rain(), nudge, new Wind()], {
+const powers = new PowerManager([meteor, new Lightning(), new Rain(), nudge, wind], {
   world,
   island,
   scene,
@@ -395,6 +396,9 @@ celebration = new CelebrationDirector({
 })
 tray.setJournalCount(journal.count())
 world.bus.on((event) => {
+  if ((event.type === 'power:anticipate' || event.type === 'power:impact') && event.power === 'meteor') {
+    ui.toggleAttribute('data-meteor-falling', event.type === 'power:anticipate')
+  }
   const before = journal.count()
   const unlocked = journal.observe(event)
   if (!unlocked) return
@@ -585,6 +589,7 @@ const loop = new GameLoop(
     if (gameplayActive) {
       meteor.updateVisuals()
       nudge.updateVisuals()
+      wind.updateVisuals()
       celebration?.update(dt)
       particles.update(dt)
       sparks?.update(dt)

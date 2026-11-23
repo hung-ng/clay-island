@@ -393,7 +393,8 @@ export class CameraController {
   }
 
   private enforcePolicy(): void {
-    if (this.locks.has('prologue')) return
+    // Keep the raised orbit target while aiming, when controls are paused.
+    if (this.locks.has('prologue') || this.locks.has('targeting')) return
     const target = clampCameraTarget(this.controls.target, this.targetLift)
     // Authored shots (prologue, celebration intro) keep their exact framing.
     if (this.groundHeight && this.locks.size === 0) {

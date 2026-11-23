@@ -60,6 +60,13 @@ function within(a: Position, x: number, z: number, radius: number): boolean {
   return Math.hypot(a.x - x, a.z - z) <= radius
 }
 
+function canCatchEmber(target: Tree | Hut): boolean {
+  if (target.burning || target.burnt) return false
+  return target.kind === 'tree'
+    ? target.state === 'normal' || target.state === 'sapling'
+    : target.state === 'built'
+}
+
 function sameBasin(a: Basin, b: Basin): boolean {
   if (a.craters.length !== b.craters.length) return false
   return a.craters.every(crater => b.craters.includes(crater))
@@ -815,22 +822,26 @@ export class World {
   dropFruitNear(x: number, z: number, radius: number, rng: RNG, lowFx = false): number {
     let dropped = 0
     for (const tree of this.trees) {
-      if (tree.state !== 'normal' || !tree.hasFruit || !within(tree, x, z, radius)) continue
-      const landing = tree.dropFruit()
-      if (!landing) continue
-      const fruit = new GroundFruit(
-        `ground-fruit-${this.groundFruitSerial++}`,
-        landing.x,
-        landing.z,
-        this.island.sampleHeight(landing.x, landing.z),
-        rng,
-        lowFx,
-      )
-      this.island.group.add(fruit.group)
-      this.groundFruits.push(fruit)
-      dropped++
+      if (within(tree, x, z, radius) && this.dropFruitFrom(tree, rng, lowFx)) dropped++
     }
     return dropped
+  }
+
+  dropFruitFrom(tree: Tree, rng: RNG, lowFx = false): boolean {
+    if (tree.state !== 'normal' || !tree.hasFruit || !this.trees.includes(tree)) return false
+    const landing = tree.dropFruit()
+    if (!landing) return false
+    const fruit = new GroundFruit(
+      `ground-fruit-${this.groundFruitSerial++}`,
+      landing.x,
+      landing.z,
+      this.island.sampleHeight(landing.x, landing.z),
+      rng,
+      lowFx,
+    )
+    this.island.group.add(fruit.group)
+    this.groundFruits.push(fruit)
+    return true
   }
 
   nearestGroundFruit(x: number, z: number): GroundFruit | null {
@@ -865,25 +876,28 @@ export class World {
     direction: { x: number; z: number },
     halfAngle: number,
   ): boolean {
+    const target = this.emberTarget(source, rng, chance, radius, direction, halfAngle)
+    return target !== null && this.igniteEmber(target)
+  }
+
+  /** Pick one target, excluding fuel already reserved by this gust. */
+  emberTarget(
+    source: Tree | Hut | Campfire,
+    rng: RNG,
+    chance: number,
+    radius: number,
+    direction: { x: number; z: number },
+    halfAngle: number,
+    reserved?: ReadonlySet<Tree | Hut>,
+  ): Tree | Hut | null {
     const sourceIsBurning = source.kind === 'campfire' ? source.lit : source.burning
-    if (!sourceIsBurning || !rng.chance(chance)) return false
+    if (!sourceIsBurning || !rng.chance(chance)) return null
     const directionLength = Math.hypot(direction.x, direction.z)
-    if (directionLength < 1e-6) return false
+    if (directionLength < 1e-6) return null
     const minimumAlignment = Math.cos(halfAngle)
-    const targets: Array<Tree | Hut> = [
-      ...this.trees.filter(candidate => (
-        (candidate.state === 'normal' || candidate.state === 'sapling')
-        && !candidate.burning
-        && !candidate.burnt
-      )),
-      ...this.huts.filter(candidate => (
-        candidate.state === 'built'
-        && !candidate.burning
-        && !candidate.burnt
-      )),
-    ]
-    const target = targets
+    return [...this.trees, ...this.huts]
       .filter((candidate) => {
+        if (!canCatchEmber(candidate) || reserved?.has(candidate)) return false
         const dx = candidate.x - source.x
         const dz = candidate.z - source.z
         const distance = Math.hypot(dx, dz)
@@ -895,8 +909,11 @@ export class World {
       .sort((a, b) => (
         Math.hypot(a.x - source.x, a.z - source.z)
         - Math.hypot(b.x - source.x, b.z - source.z)
-      ))[0]
-    if (!target) return false
+      ))[0] ?? null
+  }
+
+  igniteEmber(target: Tree | Hut): boolean {
+    if (!canCatchEmber(target) || this.fireObject(target.id, target.kind) !== target) return false
     target.ignite()
     if (!target.burning) return false
     this.bus.emit({

@@ -4,6 +4,8 @@
 export class Timeline {
   private events: { t: number; fn: () => void; fired: boolean }[] = []
   private t = 0
+  get elapsed(): number { return this.t }
+
   at(t: number, fn: () => void): this {
     this.events.push({ t, fn, fired: false })
     this.events.sort((a, b) => a.t - b.t)

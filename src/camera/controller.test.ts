@@ -104,6 +104,33 @@ describe('CameraController', () => {
     expect(controls.enabled).toBe(true)
   })
 
+  it('holds a close orbit steady while aiming a power and after releasing it', () => {
+    const camera = new THREE.PerspectiveCamera()
+    const subject = new CameraController({
+      camera,
+      dom: new EventTarget() as HTMLElement,
+      autoRotate: false,
+      reducedMotion: () => false,
+      controls: fakeControls(),
+      groundHeight: () => 2,
+    })
+    subject.setPose({ position: { x: 0, y: 4, z: 10 }, target: { x: 0, y: 0, z: 0 } })
+    subject.update(1 / 60)
+    const before = subject.pose()
+    const rotation = camera.quaternion.toArray()
+    expect(before.target.y).toBeCloseTo(2.8)
+
+    subject.lock('targeting')
+    subject.update(1 / 60)
+    expect(subject.pose()).toEqual(before)
+    expect(camera.quaternion.toArray()).toEqual(rotation)
+
+    subject.unlock('targeting')
+    subject.update(1 / 60)
+    expect(subject.pose()).toEqual(before)
+    expect(camera.quaternion.toArray()).toEqual(rotation)
+  })
+
   it('reaches exact home after a reset and lets user input cancel the tween', () => {
     const camera = new THREE.PerspectiveCamera()
     const controls = fakeControls()

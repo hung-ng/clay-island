@@ -277,13 +277,19 @@ describe('Tree lifecycle', () => {
     expect(subject.dropFruit()).toBeNull()
   })
 
-  it('sways its crown along the gust and settles back upright', () => {
+  it('bends after the gust arrives, overshoots, then settles upright', () => {
     const subject = tree()
     const crown = subject.group.getObjectByName('tree-crown')!
-    subject.sway(0, 1, 2.5)
-    run(subject, 1.2)
-    expect(Math.abs(crown.rotation.x)).toBeGreaterThan(0.01)
-    run(subject, 2, 1.2)
+    const trunk = subject.group.getObjectByName('tree-trunk')!
+    subject.sway(0, 1, 0.9, 0.5)
+    subject.update(0.4, 0.4)
+    expect(crown.rotation.x).toBe(0)
+    subject.update(0.4, 0.8)
+    expect(crown.rotation.x).toBeGreaterThan(0.3)
+    expect(trunk.parent!.rotation.x).toBeGreaterThan(0.1)
+    subject.update(0.45, 1.25)
+    expect(crown.rotation.x).toBeLessThan(-0.05)
+    subject.update(0.2, 1.45)
     expect(crown.rotation.x).toBe(0)
     expect(crown.rotation.z).toBe(0)
   })

@@ -3,6 +3,7 @@ import { fbm2 } from '../core/noise'
 import { RNG } from '../core/rng'
 import { clayMaterial } from '../fx/clayMaterial'
 import { accumulateScorch, blendChannel } from '../fx/decals'
+import type { GustWave } from '../fx/gust'
 import { PALETTE } from '../ui/tokens'
 import { craterBowlDepthAt, craterInfluenceRadius, craterRimY, type Crater } from './craters'
 import { GroundCover } from './groundCover'
@@ -121,6 +122,10 @@ export class Island {
   }
 
   get craters(): readonly Crater[] { return this.craterList }
+
+  swayGroundCover(wave: GustWave): (elapsed: number) => void {
+    return this.cover.sway(wave)
+  }
 
   addCrater(crater: Crater): boolean {
     if (this.cratersNear(crater.x, crater.z).some(existing => (

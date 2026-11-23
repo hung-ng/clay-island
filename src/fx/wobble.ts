@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { RNG } from '../core/rng'
 import { fbm2 } from '../core/noise'
 

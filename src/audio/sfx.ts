@@ -1,6 +1,7 @@
 import type { EventBus, GameEvent } from '../core/events'
 import { RNG } from '../core/rng'
 import type { CelebrationSoundCue } from '../celebration/fireworks'
+import { METEOR_FALL_SECONDS } from '../powers/timing'
 
 type SfxStorage = Pick<Storage, 'getItem' | 'setItem'>
 type Voice = { sources: AudioScheduledSourceNode[]; nodes: AudioNode[]; sustained: boolean; stop(): void }
@@ -246,7 +247,7 @@ export class Sfx {
 
   private onEvent(event: GameEvent): void {
     if (event.type === 'power:anticipate') {
-      if (event.power === 'meteor') this.oscillator('sine', 220, 980, 1.2, 0.042)
+      if (event.power === 'meteor') this.oscillator('sine', 220, 980, METEOR_FALL_SECONDS, 0.042)
       if (event.power === 'lightning') this.oscillator('sawtooth', 58, 34, 0.9, 0.018)
       if (event.power === 'rain') this.rain(7.2)
       if (event.power === 'wind') this.whoosh(3.4)

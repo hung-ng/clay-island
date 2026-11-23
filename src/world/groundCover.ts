@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { fbm2 } from '../core/noise'
 import { RNG } from '../core/rng'
 import { clayMaterial } from '../fx/clayMaterial'
+import { GustFoliage, type GustWave } from '../fx/gust'
 import { wobble } from '../fx/wobble'
 import { PALETTE } from '../ui/tokens'
 import type { Crater } from './craters'
@@ -56,7 +57,7 @@ function blossomGeometry(): THREE.BufferGeometry {
 
 export class GroundCover {
   readonly group = new THREE.Group()
-  private readonly layers: Array<{ mesh: THREE.InstancedMesh; items: Item[] }> = []
+  private readonly layers: Array<{ mesh: THREE.InstancedMesh; items: Item[]; foliage: GustFoliage | undefined }> = []
   private readonly dummy = new THREE.Object3D()
 
   constructor(private readonly options: GroundCoverOptions) {
@@ -69,7 +70,7 @@ export class GroundCover {
     }))
     this.addLayer(tuftGeometry(rng), clayMaterial(PALETTE.unmodulated), tufts, () => (
       new THREE.Color(PALETTE.grassDeep).lerp(new THREE.Color(PALETTE.leafA), rng.range(0, 0.7))
-    ))
+    ), 0)
 
     // Flowers grow in little single-colour clumps rather than evenly salted
     // across the grass. Pink stays reserved for the rain's First Bloom.
@@ -96,7 +97,7 @@ export class GroundCover {
     }
     const flowerGeometry = wobble(new THREE.IcosahedronGeometry(0.075, 1), rng, 0.015)
     flowerGeometry.scale(1, 0.7, 1)
-    this.addLayer(flowerGeometry, clayMaterial(PALETTE.unmodulated), flowers, index => flowerTints[index]!)
+    this.addLayer(flowerGeometry, clayMaterial(PALETTE.unmodulated), flowers, index => flowerTints[index]!, 0.1)
 
     const pebbles = this.scatter(lowFx ? 30 : 70, 0.6, null, () => ({
       lift: 0.01, scale: rng.range(0.7, 1.6), tilt: rng.range(-0.4, 0.4), yaw: rng.range(0, Math.PI * 2),
@@ -136,10 +137,17 @@ export class GroundCover {
       { x: 8.8, z: -9.1, scale: 4.4 },
     ].map(item => ({ ...item, lift: 0.05, tilt: rng.range(-0.32, 0.32), yaw: rng.range(0, Math.PI * 2) }))
     const material = clayMaterial(PALETTE.unmodulated)
-    this.addLayer(stems, material, flowers, () => leaf)
-    this.addLayer(blossomGeometry(), material, flowers, index => tint[index % tint.length]!)
-    this.addLayer(centres, material, flowers, () => pollen)
+    this.addLayer(stems, material, flowers, () => leaf, 0)
+    this.addLayer(blossomGeometry(), material, flowers, index => tint[index % tint.length]!, 0)
+    this.addLayer(centres, material, flowers, () => pollen, 0)
     this.addLayer(pebbleGeometry, material, stones, () => stone)
+  }
+
+  sway(wave: GustWave): (elapsed: number) => void {
+    const sways = this.layers.flatMap(layer => layer.foliage ? [layer.foliage.sway(wave)] : [])
+    return (elapsed) => {
+      for (const sway of sways) sway(elapsed)
+    }
   }
 
   /** Re-seat everything on the current ground and hide what a crater swallowed. */
@@ -151,6 +159,7 @@ export class GroundCover {
         ))
         this.write(layer.mesh, index, item, buried ? 0 : item.scale)
       }
+      layer.foliage?.savePlantedPoses()
       layer.mesh.instanceMatrix.needsUpdate = true
     }
   }
@@ -181,6 +190,7 @@ export class GroundCover {
     material: THREE.MeshToonMaterial,
     items: Item[],
     color: (index: number) => THREE.Color,
+    pivotDepth?: number,
   ): void {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, items.length))
     mesh.count = items.length
@@ -192,7 +202,8 @@ export class GroundCover {
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     this.group.add(mesh)
-    this.layers.push({ mesh, items })
+    const foliage = pivotDepth === undefined ? undefined : new GustFoliage(mesh, pivotDepth)
+    this.layers.push({ mesh, items, foliage })
   }
 
   private write(mesh: THREE.InstancedMesh, index: number, item: Item, scale: number): void {

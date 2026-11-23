@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CAMERA_LIMITS, islandFraming } from '../camera/policy'
 import { EventBus } from '../core/events'
 import { RNG } from '../core/rng'
+import { islandSurfaceY } from '../world/island'
 import { resolveInteraction } from './matrix'
 import { Meteor } from './meteor'
 import { applyInteractions } from './outcomes'
@@ -121,6 +122,7 @@ describe('Meteor warning rings', () => {
       bus: new EventBus(),
       rng: new RNG(1),
       lowFx: false,
+      reducedMotion: () => true,
     } as unknown as CastCtx)
 
     timeline.update(0)
@@ -130,15 +132,36 @@ describe('Meteor warning rings', () => {
   })
 })
 
+function flightContext(group: THREE.Group, x: number, z: number, y: number, animated = false): CastCtx {
+  const ctx = context('ground')
+  return {
+    ...ctx, x, z,
+    bus: new EventBus(),
+    island: { group, sampleHeight: () => y, addCrater: () => false, scorch: vi.fn() },
+    rng: new RNG(4),
+    world: {
+      villagers: [],
+      resolveTarget: () => 'ground',
+      warnNear: vi.fn(),
+      startleNear: vi.fn(),
+      clearFlowersNear: vi.fn(),
+      igniteNear: vi.fn(),
+    },
+    fx: { ...ctx.fx, shake: { add: vi.fn() } },
+    reducedMotion: () => !animated,
+  } as unknown as CastCtx
+}
+
 describe('Meteor flight', () => {
   it.each([
-    { width: 1920, height: 1080, top: 46, bottom: 116 },
-    { width: 390, height: 844, top: 46, bottom: 148 },
-    { width: 1280, height: 720, top: 46, bottom: 116, orbit: true },
-    { width: 390, height: 844, top: 46, bottom: 148, steepYaw: 0 },
-    { width: 390, height: 844, top: 46, bottom: 148, steepYaw: Math.PI * 0.75 },
-  ])('descends in frame at $width × $height', ({ width, height, top, bottom, orbit, steepYaw }) => {
-    const { home, homeLens } = islandFraming(width, height, top, bottom)
+    { width: 1440, height: 900, bottom: 116, targetX: -0.31, animated: true },
+    { width: 1440, height: 900, bottom: 116, targetX: 0.31 },
+    { width: 390, height: 844, bottom: 148, targetX: -0.28 },
+    { width: 1280, height: 720, bottom: 116, targetX: 0.25, orbit: true },
+    { width: 390, height: 844, bottom: 148, targetX: 0.18, steepYaw: 0 },
+    { width: 390, height: 844, bottom: 148, targetX: -0.18, steepYaw: Math.PI * 0.75 },
+  ])('descends diagonally toward x=$targetX at $width × $height', ({ width, height, bottom, targetX, orbit, steepYaw, animated }) => {
+    const { home, homeLens } = islandFraming(width, height, 46, bottom)
     const camera = new THREE.PerspectiveCamera(homeLens.fov, width / height, 0.1, 200)
     camera.setViewOffset(width, height, 0, homeLens.offsetY, width, height)
     if (orbit) camera.position.set(-9, 7, 7)
@@ -148,76 +171,186 @@ describe('Meteor flight', () => {
     const group = new THREE.Group()
     group.position.y = 0.25
     group.rotation.y = 0.4
-    const ctx = context('ground')
+    const aim = new THREE.Vector3(0, 2.8, 0)
     if (steepYaw !== undefined) {
-      const aim = new THREE.Vector3(0, 2.8, 0)
       camera.position.setFromSphericalCoords(CAMERA_LIMITS.minDistance, CAMERA_LIMITS.minPolarAngle, steepYaw)
         .add(aim)
-      camera.lookAt(aim)
-      camera.updateMatrixWorld()
-      const ray = new THREE.Raycaster()
-      ray.setFromCamera(new THREE.Vector2(184 / width * 2 - 1, 1 - 684 / height * 2), camera)
-      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -2.25), new THREE.Vector3())!
-      const local = group.worldToLocal(hit)
-      ctx.x = local.x
-      ctx.z = local.z
     }
-    const cast = {
-      ...ctx,
-      bus: new EventBus(),
-      island: { group, sampleHeight: () => 2, addCrater: () => false, scorch: vi.fn() },
-      rng: new RNG(4),
-      world: {
-        villagers: [],
-        resolveTarget: () => 'ground',
-        warnNear: vi.fn(),
-        startleNear: vi.fn(),
-        clearFlowersNear: vi.fn(),
-      },
-      fx: { ...ctx.fx, shake: { add: vi.fn() } },
-      reducedMotion: () => true,
-    } as unknown as CastCtx
+    camera.lookAt(aim)
+    camera.updateMatrixWorld()
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2(targetX, -0.38), camera)
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -2.25), new THREE.Vector3())!
+    const target = group.worldToLocal(hit)
+    const cast = flightContext(group, target.x, target.z, 2, animated)
 
+    const meteor = new Meteor(camera)
+    const timeline = meteor.cast(cast)
+    timeline.update(0)
+    const rock = group.getObjectByName('falling-meteor')!
+    const from = rock.position.clone()
+    const to = new THREE.Vector3(cast.x, 2, cast.z)
+    const rise = from.clone().sub(to)
+    expect(rise.y).toBeCloseTo(100)
+    expect(Math.atan2(Math.hypot(rise.x, rise.z), rise.y) * 180 / Math.PI).toBeCloseTo(35)
+
+    const worldPosition = new THREE.Vector3()
+    const screen = () => rock.getWorldPosition(worldPosition).project(camera)
+    const apparentSize = () => rock.scale.x / -rock.getWorldPosition(worldPosition).applyMatrix4(camera.matrixWorldInverse).z
+    const initial = screen().clone()
+    expect(Math.abs(initial.x) > 1 || Math.abs(initial.y) > 1 || Math.abs(initial.z) > 1).toBe(true)
+
+    timeline.update(0.34)
+    meteor.updateVisuals()
+    const entry = screen().clone()
+    const entrySize = apparentSize()
+    expect(entry.y).toBeGreaterThan(0.65)
+    expect(entry.y).toBeLessThan(1)
+    expect(entry.x * targetX).toBeLessThan(0)
+    expect(Math.abs(entry.x)).toBeLessThan(0.7)
+
+    const shadow = group.getObjectByName('meteor-shadow') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
+    const earlyShadow = shadow.material.opacity
+    const nearSky = rock.position.clone()
+    timeline.update(0.22)
+    meteor.updateVisuals()
+    const descent = screen().clone()
+    const middle = rock.position.clone()
+    expect(descent.y).toBeLessThan(entry.y - 0.16)
+    expect(Math.abs(descent.x - targetX)).toBeLessThan(Math.abs(entry.x - targetX))
+    expect(apparentSize()).toBeGreaterThan(entrySize)
+    expect(shadow.material.opacity).toBeGreaterThan(earlyShadow)
+
+    timeline.update(0.22)
+    meteor.updateVisuals()
+    expect(middle.distanceTo(rock.position)).toBeGreaterThan(nearSky.distanceTo(middle))
+    expect(shadow.material.opacity).toBeGreaterThan(0.39)
+    const trail = group.getObjectByName('meteor-fire-trail') as THREE.InstancedMesh | undefined
+    expect(cast.fx.particles.burst).not.toHaveBeenCalled()
+    if (animated) {
+      if (!trail) throw new Error('Missing the Meteor trail')
+      expect(trail.count).toBe(11)
+      const matrix = new THREE.Matrix4()
+      const puff = new THREE.Vector3()
+      const towardEntry = from.clone().sub(to).normalize()
+      const appearance = trail.geometry.attributes.puffAppearance!
+      let visibleReach = 0
+      for (let index = 0; index < trail.count; index++) {
+        trail.getMatrixAt(index, matrix)
+        puff.setFromMatrixPosition(matrix).sub(rock.position)
+        const lag = puff.dot(towardEntry)
+        expect(lag).toBeGreaterThan(0)
+        expect(puff.length()).toBeLessThan(7)
+        if (appearance.getX(index) > 0.1) visibleReach = Math.max(visibleReach, lag)
+      }
+      expect(visibleReach).toBeGreaterThan(5)
+    } else {
+      expect(trail).toBeUndefined()
+    }
+
+    timeline.update(0.07)
+    expect(group.getObjectByName('falling-meteor')).toBe(rock)
+    expect(group.getObjectByName('meteor-shadow')).toBeDefined()
+    timeline.update(0.01)
+    expect(group.getObjectByName('falling-meteor')).toBeUndefined()
+    expect(group.getObjectByName('meteor-shadow')).toBeUndefined()
+  })
+
+  it.each([-6, -10])('enters early on the opposite half at closest portrait zoom for (3, %s)', (z) => {
+    const { homeLens } = islandFraming(390, 844, 64, 148)
+    const camera = new THREE.PerspectiveCamera(homeLens.fov, 390 / 844, 0.1, 200)
+    camera.setViewOffset(390, 844, 0, homeLens.offsetY, 390, 844)
+    const aim = new THREE.Vector3(0, 2.8, 0)
+    camera.position.setFromSphericalCoords(CAMERA_LIMITS.minDistance, CAMERA_LIMITS.minPolarAngle, 0).add(aim)
+    camera.lookAt(aim)
+    camera.updateMatrixWorld()
+
+    const group = new THREE.Group()
+    const y = islandSurfaceY(3, z)
+    const landing = new THREE.Vector3(3, y, z).project(camera)
+    expect(landing.x).toBeGreaterThan(0)
+    expect(landing.y).toBeLessThan(1)
+    const meteor = new Meteor(camera)
+    const timeline = meteor.cast(flightContext(group, 3, z, y))
+    timeline.update(0)
+    const rock = group.getObjectByName('falling-meteor')!
+    let entry: THREE.Vector3 | undefined
+    for (let frame = 1; frame <= 10; frame++) {
+      timeline.update(1 / 30)
+      meteor.updateVisuals()
+      const screen = rock.getWorldPosition(new THREE.Vector3()).project(camera)
+      if (Math.max(Math.abs(screen.x), Math.abs(screen.y), Math.abs(screen.z)) > 1) continue
+      entry = screen
+      break
+    }
+    expect(entry).toBeDefined()
+    expect(entry!.x).toBeLessThan(0)
+  })
+
+  it('keeps the rock and its shadow at the same phase during a replay pause', () => {
+    const camera = new THREE.PerspectiveCamera(35, 1.6, 0.1, 200)
+    camera.position.set(29, 12, 6)
+    camera.lookAt(0, 2, 0)
+    const group = new THREE.Group()
+    const meteor = new Meteor(camera)
     const now = vi.spyOn(performance, 'now').mockReturnValue(0)
     try {
-      const meteor = new Meteor(camera)
-      const timeline = meteor.cast(cast)
+      const timeline = meteor.cast(flightContext(group, 0, 0, 2))
       timeline.update(0)
-      const rock = group.getObjectByName('falling-meteor')!
-      expect(rock.visible).toBe(true)
-      const screen = () => rock.getWorldPosition(new THREE.Vector3()).project(camera)
-      const entry = screen()
-      expect(entry.y).toBeGreaterThan(steepYaw !== undefined ? 0.48 : orbit ? 0.55 : 0.7)
-      expect(entry.y).toBeLessThan(0.99)
-      expect(Math.abs(entry.x)).toBeLessThan(0.9)
-      expect(rock.position.y).toBeGreaterThan(2)
-
-      const rim = rock.children[0] as THREE.Mesh
-      const vertices = rim.geometry.attributes.position!
-      rock.updateWorldMatrix(true, true)
-      const vertex = new THREE.Vector3()
-      for (let index = 0; index < vertices.count; index++) {
-        vertex.fromBufferAttribute(vertices, index).applyMatrix4(rim.matrixWorld).project(camera)
-        expect(Math.abs(vertex.x)).toBeLessThan(1)
-        expect(Math.abs(vertex.y)).toBeLessThan(1)
-      }
-
-      now.mockReturnValue(850)
+      now.mockReturnValue(420)
+      timeline.update(0.42)
       meteor.updateVisuals()
-      const descent = screen()
-      expect(descent.y).toBeLessThan(entry.y - 0.15)
-      expect(descent.y).toBeGreaterThan(-1)
-      expect(Math.abs(descent.x)).toBeLessThan(1)
-      expect(cast.fx.particles.burst).not.toHaveBeenCalled()
+      const rock = group.getObjectByName('falling-meteor')!
+      const shadow = group.getObjectByName('meteor-shadow')!
+      const before = rock.position.clone()
+      const shadowBefore = shadow.scale.x
 
-      timeline.update(1.19)
-      expect(group.getObjectByName('falling-meteor')).toBe(rock)
-      expect(group.getObjectByName('meteor-shadow')).toBeDefined()
-      timeline.update(0.01)
-      expect(group.getObjectByName('falling-meteor')).toBeUndefined()
-      expect(group.getObjectByName('meteor-shadow')).toBeUndefined()
+      now.mockReturnValue(15_000)
+      meteor.updateVisuals()
+      expect(rock.position.equals(before)).toBe(true)
+      expect(shadow.scale.x).toBe(shadowBefore)
+
+      timeline.update(0.12)
+      meteor.updateVisuals()
+      expect(rock.position.y).toBeLessThan(before.y)
+      expect(shadow.scale.x).toBeGreaterThan(shadowBefore)
     } finally {
       now.mockRestore()
     }
+  })
+
+  it('reuses the trail mesh across full-motion casts', () => {
+    const camera = new THREE.PerspectiveCamera(35, 1.6, 0.1, 200)
+    camera.position.set(29, 12, 6)
+    camera.lookAt(0, 2, 0)
+    const group = new THREE.Group()
+    const meteor = new Meteor(camera)
+    const first = meteor.cast(flightContext(group, 0, 4, 2, true))
+    first.update(0)
+    meteor.updateVisuals()
+    const trail = group.getObjectByName('meteor-fire-trail')
+    if (!(trail instanceof THREE.InstancedMesh)) throw new Error('Missing the Meteor trail')
+    const appearance = trail.geometry.attributes.puffAppearance!
+    const initialAppearance = Array.from(appearance.array)
+    const initialPose = new THREE.Matrix4()
+    trail.getMatrixAt(0, initialPose)
+    first.update(0.54)
+    meteor.updateVisuals()
+    expect(Array.from(appearance.array)).not.toEqual(initialAppearance)
+    first.update(4.2)
+    expect(group.getObjectByName('meteor-fire-trail')).toBeUndefined()
+
+    const second = meteor.cast(flightContext(group, 0, -4, 2, true))
+    second.update(0)
+    meteor.updateVisuals()
+    expect(group.getObjectByName('meteor-fire-trail')?.id).toBe(trail.id)
+    expect(Array.from(appearance.array)).toEqual(initialAppearance)
+    const pose = new THREE.Matrix4()
+    trail.getMatrixAt(0, pose)
+    expect(pose.equals(initialPose)).toBe(false)
+    const rock = group.getObjectByName('falling-meteor')!
+    const heading = new THREE.Vector3(0, 2, -4).sub(rock.position).normalize()
+    const behind = new THREE.Vector3().setFromMatrixPosition(pose).sub(rock.position)
+    expect(behind.dot(heading)).toBeLessThan(0)
   })
 })

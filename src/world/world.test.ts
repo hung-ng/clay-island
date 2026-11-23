@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GameLoop } from '../core/loop'
 import { RNG } from '../core/rng'
+import type { CastCtx } from '../powers/power'
+import { Wind } from '../powers/wind'
 import type { Villager } from '../villagers/villager'
 import { MAX_TREES } from './forest'
 import { craterRimY, type Crater } from './craters'
@@ -35,6 +37,7 @@ function makeWorld(): World {
     addCrater: (crater: Crater) => craters.push(crater),
     sampleRimHeight: (x: number, z: number) => craterRimY(x, z, craters, islandSurfaceY),
     sampleHeight: () => 0,
+    swayGroundCover: () => () => {},
     group: { add: vi.fn(), remove: vi.fn() },
   } as unknown as Island
   return new World(island)
@@ -1462,6 +1465,55 @@ describe('World forest', () => {
 describe('wind consequences', () => {
   const downwind = { x: 1, z: 0 }
   const emberHalfAngle = 50 * Math.PI / 180
+
+  it('ignites downwind trees in order after the gust reaches each one', () => {
+    const world = makeWorld()
+    world.campfire = new Campfire(0, 0, 0, new RNG(1), false, 'lit')
+    const edgeHut = addHut(world, 'edge-hut', 8.5, 0.4)
+    edgeHut.ignite()
+    const hut = addHut(world, 'burning-hut', 2, 0.4)
+    hut.ignite()
+    const far = addTree(world, 'far-fuel', 6.25, 0)
+    const near = addTree(world, 'near-fuel', 3, 0)
+    const spare = addTree(world, 'unchosen-fuel', 8.25, 0)
+    const beyond = addTree(world, 'beyond-gust', 11.4, 0)
+    const ignitions: string[][] = []
+    world.bus.on(event => {
+      if (event.type === 'fire:ignited' && event.bySpread) {
+        ignitions.push(world.trees.filter(tree => tree.burning).map(tree => tree.id))
+      }
+    })
+    const ctx = {
+      x: 4, z: 0, kind: 'tree', power: 'wind',
+      world, island: world.island, bus: world.bus, rng: new RNG(1),
+      lowFx: false, reducedMotion: () => false,
+    } as unknown as CastCtx
+    const timeline = new Wind().cast(ctx)
+
+    timeline.update(0.8)
+    expect(near.burning).toBe(false)
+    expect(far.burning).toBe(false)
+    timeline.update(0.67)
+    expect(near.burning).toBe(false)
+    timeline.update(0.13)
+    expect(near.burning).toBe(true)
+    expect(far.burning).toBe(false)
+    timeline.update(0.31)
+    expect(far.burning).toBe(false)
+    timeline.update(0.12)
+    expect(far.burning).toBe(true)
+    timeline.update(0.57)
+    expect(beyond.burning).toBe(false)
+    timeline.update(0.12)
+    expect(beyond.burning).toBe(true)
+    timeline.update(0.6)
+    expect(spare.burning).toBe(false)
+    expect(ignitions).toEqual([
+      ['near-fuel'],
+      ['far-fuel', 'near-fuel'],
+      ['far-fuel', 'near-fuel', 'beyond-gust'],
+    ])
+  })
 
   it('shakes one fruit loose per fruiting tree inside the gust', () => {
     const world = makeWorld()

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RNG } from '../core/rng'
 import { clayMaterial } from '../fx/clayMaterial'
+import { gustBend, GustFoliage, type GustWave } from '../fx/gust'
 import { wobble } from '../fx/wobble'
 import { PALETTE, TIMING } from '../ui/tokens'
 import { Charring } from './charring'
@@ -141,21 +142,25 @@ const CANOPY_FORMS = [
   ],
 ] as const
 
+function thumbDent(shape: THREE.SphereGeometry, thumb: THREE.Vector3): void {
+  const positions = shape.attributes.position!
+  const vertex = new THREE.Vector3()
+  for (let i = 0; i < positions.count; i++) {
+    vertex.fromBufferAttribute(positions, i)
+    const center = vertex.dot(thumb)
+    const dent = THREE.MathUtils.smoothstep(center, 0.74, 0.99) * 0.23
+    const lip = Math.max(0, 1 - Math.abs(center - 0.75) / 0.11) ** 2 * 0.045
+    vertex.multiplyScalar(1 - dent + lip)
+    positions.setXYZ(i, vertex.x, vertex.y, vertex.z)
+  }
+}
+
 function canopyGeometry(rng: RNG): THREE.BufferGeometry {
   const shape = new THREE.SphereGeometry(1, 20, 16)
   if (rng.chance(0.60)) {
     const yaw = rng.range(0, Math.PI * 2)
     const thumb = new THREE.Vector3(Math.cos(yaw), rng.range(0.2, 0.6), Math.sin(yaw)).normalize()
-    const positions = shape.attributes.position!
-    const vertex = new THREE.Vector3()
-    for (let i = 0; i < positions.count; i++) {
-      vertex.fromBufferAttribute(positions, i)
-      const center = vertex.dot(thumb)
-      const dent = THREE.MathUtils.smoothstep(center, 0.74, 0.99) * 0.23
-      const lip = Math.max(0, 1 - Math.abs(center - 0.75) / 0.11) ** 2 * 0.045
-      vertex.multiplyScalar(1 - dent + lip)
-      positions.setXYZ(i, vertex.x, vertex.y, vertex.z)
-    }
+    thumbDent(shape, thumb)
   }
   return wobble(shape, rng, 0.065)
 }
@@ -353,6 +358,7 @@ export class Tree {
   private swayTime = 0
   private swaySeconds = 0
   private swayDir = { x: 1, z: 0 }
+  private readonly swayPivot = new THREE.Group()
   private fireVisual: BurningVisual
   private fireStarted = false
   private phase = 0
@@ -384,7 +390,7 @@ export class Tree {
     this.trunk.name = 'tree-trunk'
     this.trunk.position.y = 0.55
     setShadow(this.trunk, lowFx)
-    this.group.add(this.trunk)
+    this.swayPivot.add(this.trunk)
 
     const stumpMaterial = clayMaterial(PALETTE.bark)
     stumpMaterial.color.multiplyScalar(0.85)
@@ -418,8 +424,10 @@ export class Tree {
     }
     this.crown.position.y = 1.45
     this.crown.name = 'tree-crown'
+    this.crown.rotation.order = 'ZXY'
     this.crown.rotation.y = rng.range(0, Math.PI * 2)
-    this.group.add(this.crown)
+    this.swayPivot.add(this.crown)
+    this.group.add(this.swayPivot)
     const fireShell = {
       y: 1.45,
       radius: crownRadius,
@@ -453,6 +461,7 @@ export class Tree {
   ignite(): void {
     if (this.fireStarted || this.burnt) return
     if (this.state !== 'sapling' && this.state !== 'normal') return
+    this.resetSway()
     this.preFireState = this.state
     this.preFirePhase = this.phase
     this.state = 'burning'
@@ -532,13 +541,19 @@ export class Tree {
     this.shudderTime = 0.18
   }
 
-  /** A gust bends the whole crown along its direction for `seconds`. */
-  sway(dirX: number, dirZ: number, seconds: number): void {
+  sway(dirX: number, dirZ: number, seconds: number, delay = 0): void {
     if (this.state !== 'normal' && this.state !== 'sapling') return
     const length = Math.hypot(dirX, dirZ) || 1
     this.swayDir = { x: dirX / length, z: dirZ / length }
     this.swaySeconds = Math.max(seconds, 0.001)
-    this.swayTime = this.swaySeconds
+    this.swayTime = delay + this.swaySeconds
+  }
+
+  private resetSway(): void {
+    this.swayTime = 0
+    this.swayPivot.rotation.set(0, 0, 0)
+    this.crown.rotation.x = 0
+    this.crown.rotation.z = 0
   }
 
   growFruit(): boolean {
@@ -692,23 +707,18 @@ export class Tree {
     if (this.expiredValue) return
     this.phase += dt
 
-    if (this.swayTime > 0 && (this.state === 'normal' || this.state === 'sapling')) {
+    if (this.swayTime > 0 || this.shudderTime > 0) {
       this.swayTime = Math.max(0, this.swayTime - dt)
-      const progress = 1 - this.swayTime / this.swaySeconds
-      const strength = Math.sin(Math.min(1, progress) * Math.PI)
-      const lean = strength * (0.24 + Math.sin(this.phase * 26) * 0.07)
-      this.crown.rotation.z = -this.swayDir.x * lean
-      this.crown.rotation.x = this.swayDir.z * lean
-    } else if (this.crown.rotation.x !== 0) {
-      this.crown.rotation.x = 0
-    }
-
-    if (this.shudderTime > 0 && this.state === 'normal') {
       this.shudderTime = Math.max(0, this.shudderTime - dt)
-      const amount = this.shudderTime / 0.18
-      this.crown.rotation.z = Math.sin(this.shudderTime * 60) * 0.06 * amount
-    } else if (this.swayTime <= 0 && (this.state === 'normal' || this.state === 'sapling')) {
-      this.crown.rotation.z = 0
+      if (this.state === 'normal' || this.state === 'sapling') {
+        const strength = this.swayTime > 0 ? gustBend(1 - this.swayTime / this.swaySeconds) : 0
+        const lean = strength * (0.37 + Math.sin(qt * 26) * 0.055)
+        const jolt = Math.sin(this.shudderTime * 60) * 0.06 * this.shudderTime / 0.18
+        this.swayPivot.rotation.x = this.swayDir.z * strength * 0.21
+        this.swayPivot.rotation.z = -this.swayDir.x * strength * 0.21
+        this.crown.rotation.x = this.swayDir.z * lean
+        this.crown.rotation.z = -this.swayDir.x * lean + jolt
+      }
     }
 
     if (this.burning) {
@@ -794,6 +804,7 @@ export class Tree {
 
   private topple(cause: Exclude<TreeFallCause, null>): void {
     if (this.state === 'toppling' || this.state === 'felled' || this.state === 'stump') return
+    this.resetSway()
     this.fallCause = cause
     this.fallScale = this.trunk.scale.x
     this.fallTrunkY = this.trunk.position.y
@@ -1857,6 +1868,7 @@ export class GroundFruit {
 
 export class FlowerPatch {
   readonly group = new THREE.Group()
+  private readonly foliage: GustFoliage
 
   constructor(
     public x: number,
@@ -1903,6 +1915,14 @@ export class FlowerPatch {
     flowers.count = placed
     flowers.instanceMatrix.needsUpdate = true
     this.group.add(flowers)
+    this.foliage = new GustFoliage(flowers, 0.12)
+  }
+
+  sway(wave: GustWave): (elapsed: number) => void {
+    const sway = this.foliage.sway(wave)
+    return (elapsed) => {
+      if (this.group.parent) sway(elapsed)
+    }
   }
 
   dispose(): void {

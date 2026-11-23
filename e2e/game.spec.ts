@@ -62,16 +62,54 @@ test('refreshes the sky when Settings changes the time of day', async ({ page })
   }
 })
 
-test('keeps the desktop Moment toast in frame under reduced motion', async ({ page }) => {
-  await enterGame(page)
-  await page.keyboard.press('2')
-  await page.keyboard.press('Enter')
-  const toast = page.locator('.moment-toast.show')
-  await expect(toast).toContainText('Flash Fry')
-  const box = (await toast.boundingBox())!
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-})
+for (const layout of ['desktop', 'phone'] as const) {
+  test.describe(`${layout} Moment toast`, () => {
+    const phone = layout === 'phone'
+    test.use({
+      viewport: phone ? { width: 390, height: 844 } : { width: 800, height: 540 },
+      isMobile: phone,
+      hasTouch: phone,
+    })
+
+    test('stays centered and clears Settings and the Journal', async ({ page }) => {
+      await enterGame(page)
+      await page.keyboard.press('2')
+      await page.keyboard.press('Enter')
+      const toast = page.locator('.moment-toast.show')
+      await expect(toast).toContainText('Flash Fry')
+      const box = (await toast.boundingBox())!
+      const settings = page.getByRole('button', { name: 'Settings' })
+      expect(box.x + box.width / 2).toBeCloseTo(page.viewportSize()!.width / 2)
+      if (phone) {
+        const tray = (await page.getByRole('toolbar', { name: 'Island controls' }).boundingBox())!
+        expect(box.y).toBeGreaterThan(page.viewportSize()!.height / 2)
+        expect(box.y + box.height).toBeLessThan(tray.y)
+      } else {
+        const hud = (await settings.boundingBox())!
+        expect(box.y).toBeGreaterThan(hud.y + hud.height)
+      }
+
+      await settings.click()
+      await expect(toast).toHaveCSS('visibility', 'hidden')
+      await page.keyboard.press('Escape')
+      await expect(toast).toBeVisible()
+      await page.getByRole('button', { name: /^Journal/ }).click()
+      await expect(toast).toHaveCSS('visibility', 'hidden')
+    })
+
+    test('clears during a Meteor strike and returns after impact', async ({ page }) => {
+      await enterGame(page)
+      await page.keyboard.press('2')
+      await page.keyboard.press('Enter')
+      const toast = page.locator('.moment-toast.show')
+      await expect(toast).toContainText('Flash Fry')
+      await page.keyboard.press('1')
+      await page.keyboard.press('Enter')
+      await expect(toast).toHaveCSS('visibility', 'hidden')
+      await expect(toast).toBeVisible()
+    })
+  })
+}
 
 test('teaches keyboard casting until the first Meteor cast and remembers it on reload', async ({ page }) => {
   await enterGame(page)
@@ -97,6 +135,21 @@ test('teaches keyboard casting until the first Meteor cast and remembers it on r
   await expect(instruction).toBeEmpty()
   await page.keyboard.press('1')
   await expect(target).toHaveText('over the campfire')
+})
+
+test('casts Wind with motion enabled and re-enables it after the gust', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await enterGame(page)
+  const wind = page.getByRole('button', { name: 'Wind' })
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+
+  await page.keyboard.press('4')
+  await expect(page.locator('.target-name')).toHaveText('over the campfire')
+  await page.keyboard.press('Enter')
+  await expect(wind).toBeDisabled()
+  await expect(wind).toBeEnabled({ timeout: 12000 })
+  expect(errors).toEqual([])
 })
 
 test('casts a drag onto the island and cancels a drag back to the tray', async ({ page }) => {

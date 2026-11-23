@@ -26,18 +26,58 @@ const POWER_LABELS: Record<PowerId, string> = {
 }
 
 export function powerGlyphMarkup(id: PowerId): string {
-  if (id !== 'nudge') {
-    return `<span class="power-glyph" data-glyph="${id}" aria-hidden="true"></span>`
+  if (id === 'meteor') {
+    return `
+      <span class="power-glyph" aria-hidden="true">
+        <span class="meteor-puff"></span>
+        <span class="meteor-puff"></span>
+        <span class="meteor-puff"></span>
+        <span class="meteor-rock"></span>
+      </span>
+    `
+  }
+
+  if (id === 'lightning') {
+    return `
+      <span class="power-glyph" aria-hidden="true">
+        <span class="lightning-cloud"></span>
+        <span class="lightning-bolt"></span>
+      </span>
+    `
+  }
+
+  if (id === 'rain') {
+    return `
+      <span class="power-glyph" aria-hidden="true">
+        <span class="rain-cloud"></span>
+        <span class="rain-drop"></span>
+        <span class="rain-drop"></span>
+        <span class="rain-drop"></span>
+      </span>
+    `
+  }
+
+  if (id === 'wind') {
+    return `
+      <span class="power-glyph" aria-hidden="true">
+        <span class="wind-stick"></span>
+        <span class="wind-wheel">
+          <span class="wind-blade"></span>
+          <span class="wind-blade"></span>
+          <span class="wind-blade"></span>
+          <span class="wind-blade"></span>
+          <span class="wind-pin"></span>
+        </span>
+      </span>
+    `
   }
 
   return `
-    <span class="power-glyph" data-glyph="nudge" aria-hidden="true">
-      <span class="nudge-hand">
-        <span class="nudge-wrist"></span>
-        <span class="nudge-palm"></span>
-        <span class="nudge-folded-fingers"></span>
-        <span class="nudge-thumb"></span>
-        <span class="nudge-index"></span>
+    <span class="power-glyph" aria-hidden="true">
+      <span class="nudge-print">
+        <span class="nudge-ridge"></span>
+        <span class="nudge-ridge"></span>
+        <span class="nudge-ridge"></span>
       </span>
     </span>
   `
