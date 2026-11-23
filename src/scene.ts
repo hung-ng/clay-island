@@ -140,6 +140,8 @@ export function createScene(options: SceneOptions) {
   const cloudMaterial = clayMaterial(PALETTE.cloud, { flat: true })
   const cloudRng = new RNG(31)
   const clouds: THREE.Group[] = []
+  const cloudCasters: THREE.Mesh[] = []
+  let cloudsCastShadows = true
   const addCloud = (angle: number, radius: number, y: number, scale: number, castShadow: boolean): void => {
     const cloud = new THREE.Group()
     const pieces = cloudRng.int(3, 5)
@@ -154,6 +156,7 @@ export function createScene(options: SceneOptions) {
       )
       puff.scale.y = cloudRng.range(0.65, 0.9)
       puff.castShadow = castShadow
+      if (castShadow) cloudCasters.push(puff)
       cloud.add(puff)
     }
     cloud.scale.setScalar(scale)
@@ -279,7 +282,15 @@ export function createScene(options: SceneOptions) {
     key.color.set(params.keyColor)
     key.intensity = params.keyIntensity
     // Reduced quality bypasses shadows; a moving sun buys nothing there.
-    if (!lowFx) key.position.set(params.keyX, params.keyY, params.keyZ)
+    if (!lowFx) {
+      key.position.set(params.keyX, params.keyY, params.keyZ)
+      // At low sun angles, the distant puffs cast hollow rings across the meadow.
+      const highSun = params.keyY >= Math.hypot(params.keyX, params.keyZ)
+      if (highSun !== cloudsCastShadows) {
+        cloudsCastShadows = highSun
+        for (const puff of cloudCasters) puff.castShadow = highSun
+      }
+    }
     fill.color.set(params.fillSky)
     fill.groundColor.set(params.fillGround)
     fill.intensity = params.fillIntensity
