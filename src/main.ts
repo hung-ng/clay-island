@@ -568,7 +568,6 @@ const loop = new GameLoop(
     const gameplayActive = simulatesGameplay(flow)
     if (gameplayActive) {
       meteor.updateVisuals()
-      targeting.update()
       celebration?.update(dt)
       particles.update(dt)
       sparks?.update(dt)
@@ -594,6 +593,7 @@ const loop = new GameLoop(
     sfx.update(ambientDt, dayParams.fireflyLevel, gameplayActive ? world.ambientFireCount() : 0)
     nightSky.update(ambientDt, reducedMotion())
     updateSky(ambientDt, director?.cloudDrift)
+    if (gameplayActive) targeting.update()
     quality.update(ambientDt, cameraController.distance(), reducedMotion())
     try {
       draw()

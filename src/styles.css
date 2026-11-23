@@ -321,7 +321,7 @@ body {
   position: relative;
   z-index: 1;
   font-size: 11px;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.025em;
   line-height: 1;
 }
 
@@ -377,6 +377,7 @@ body {
   content: '●  ●  ●';
   font-size: 12px;
   line-height: 16px;
+  white-space: nowrap;
   text-align: center;
   text-shadow: 0 6px 0 var(--water), 0 12px 0 var(--water);
 }
@@ -821,10 +822,10 @@ body {
   --toast-centering: 0%;
   position: fixed;
   left: max(22px, env(safe-area-inset-left));
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 106px);
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 118px);
   display: grid;
   box-sizing: border-box;
-  width: min(330px, calc(100vw - 32px));
+  width: min(330px, calc(50vw - 150px));
   gap: 2px;
   padding: 10px 14px 11px;
   transform: translate(var(--toast-centering), 12px) rotate(-1deg);
@@ -1522,11 +1523,12 @@ body {
 
 .target-readout {
   position: fixed;
-  left: 50%;
+  inset-inline: 0;
   bottom: 116px;
+  width: max-content;
   min-width: 132px;
+  margin-inline: auto;
   padding: 5px 10px 6px;
-  transform: translateX(-50%);
   border: 1px solid var(--ink-soft);
   border-radius: 7px 4px 8px 5px;
   background: var(--paper);
@@ -1557,6 +1559,27 @@ body {
 .target-instruction {
   color: var(--ink);
   font-weight: 650;
+}
+
+@media (min-width: 681px) {
+  .target-readout.at-reticle:has(.target-instruction:empty) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .target-readout.at-reticle .target-name {
+    position: fixed;
+    top: clamp(58px, calc(var(--target-y) - 39px), calc(100% - 252px));
+    left: clamp(90px, var(--target-x), calc(100% - 90px));
+    padding: 4px 8px;
+    transform: translateX(-50%);
+    border: 1px solid var(--ink-soft);
+    border-radius: 7px 4px 8px 5px;
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 650;
+  }
 }
 
 /* Focus is visible and unmistakable — a hand-drawn ring, not a browser default. */
@@ -1695,12 +1718,14 @@ body {
 
   .power {
     box-sizing: border-box;
-    padding-inline: 4px;
+    gap: 5px;
+    padding: 6px 4px 7px;
   }
 
   .power-label {
-    font-size: 9px;
-    letter-spacing: 0;
+    font-size: clamp(9px, 2.83vw, 11px);
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
   #tray .spacer {
@@ -1742,7 +1767,8 @@ body {
   .moment-toast {
     --toast-centering: -50%;
     left: 50%;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 178px);
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 200px);
+    width: min(330px, calc(100vw - 32px));
   }
 
   .target-readout {

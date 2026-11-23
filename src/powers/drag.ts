@@ -80,6 +80,7 @@ export class DragTargeting {
   private readonly raycaster = new THREE.Raycaster()
   private readonly pointer = new THREE.Vector2()
   private readonly cameraForward = new THREE.Vector3()
+  private readonly reticleScreen = new THREE.Vector3()
   private readonly islandWorldRotation = new THREE.Quaternion()
   private readonly reticle: THREE.Mesh<THREE.RingGeometry, THREE.MeshToonMaterial>
   private readonly liveRegion: HTMLDivElement
@@ -188,8 +189,7 @@ export class DragTargeting {
     this.touchStart = null
     this.awaitingTap = false
     this.keyboardMode = false
-    this.validTarget = false
-    this.reticle.visible = false
+    this.hideReticle()
     this.pointerOrigin?.removeAttribute('data-tap-armed')
     this.pointerOrigin = null
     this.dom.style.cursor = this.previousCursor
@@ -204,6 +204,21 @@ export class DragTargeting {
     if (!this.activePower || this.cancelPreview || !this.validTarget) return
     this.reticle.position.y = this.island.sampleHeight(this.targetX, this.targetZ) + 0.08
     this.setTargetKind(this.world.resolveTarget(this.targetX, this.targetZ))
+
+    this.camera.updateWorldMatrix(true, false)
+    const point = this.reticle.getWorldPosition(this.reticleScreen).project(this.camera)
+    const inView = Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1
+    this.liveRegion.classList.toggle('at-reticle', inView)
+    if (inView) {
+      this.liveRegion.style.setProperty('--target-x', `${(point.x + 1) * 50}%`)
+      this.liveRegion.style.setProperty('--target-y', `${(1 - point.y) * 50}%`)
+    }
+  }
+
+  private hideReticle(): void {
+    this.validTarget = false
+    this.reticle.visible = false
+    this.liveRegion.classList.remove('at-reticle')
   }
 
   private readonly capturePointerArm = (event: PointerEvent): void => {
@@ -314,8 +329,7 @@ export class DragTargeting {
     if (this.cancelPreview) return
 
     if (document.elementFromPoint(clientX, clientY) !== this.dom) {
-      this.validTarget = false
-      this.reticle.visible = false
+      this.hideReticle()
       this.targetName.textContent = 'Move over the island'
       return
     }
@@ -330,8 +344,7 @@ export class DragTargeting {
     this.raycaster.setFromCamera(this.pointer, this.camera)
     const hit = this.raycaster.intersectObject(this.island.topMesh, false)[0]
     if (!hit) {
-      this.validTarget = false
-      this.reticle.visible = false
+      this.hideReticle()
       this.targetName.textContent = 'Move over the island'
       return
     }
@@ -346,8 +359,7 @@ export class DragTargeting {
     this.liveRegion.classList.toggle('cancel-preview', active)
 
     if (active) {
-      this.validTarget = false
-      this.reticle.visible = false
+      this.hideReticle()
       this.targetName.textContent = this.touchStart ? '' : 'Release to cancel'
       return
     }

@@ -38,10 +38,12 @@ test('teaches keyboard casting until the first Meteor cast and remembers it on r
   const status = page.locator('.target-readout')
   const target = status.locator('.target-name')
   const instruction = status.locator('.target-instruction')
+  await expect(status).toHaveAttribute('aria-live', 'polite')
   await expect(instruction).toHaveText('Drag a power onto the island')
 
   await page.keyboard.press('1')
   await expect(target).toHaveText('over the campfire')
+  await expect(target).toHaveCSS('position', 'fixed')
   await expect(instruction).toHaveText('Arrows to aim · Enter to cast')
   await page.keyboard.press('Escape')
   await expect(instruction).toHaveText('Drag a power onto the island')
@@ -67,9 +69,15 @@ test('casts a drag onto the island and cancels a drag back to the tray', async (
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(400, 220)
-  await expect(status.locator('.target-name')).toHaveText(/^over /)
+  const name = status.locator('.target-name')
+  await expect(name).toHaveText(/^over /)
+  await expect.poll(() => name.evaluate(element => {
+    const box = element.getBoundingClientRect()
+    return Math.hypot(box.x + box.width / 2 - 400, box.y + box.height / 2 - 220)
+  })).toBeLessThan(65)
   await page.mouse.move(x, y)
-  await expect(status.locator('.target-name')).toHaveText('Release to cancel')
+  await expect(name).toHaveText('Release to cancel')
+  await expect(name).not.toHaveCSS('position', 'fixed')
   await page.mouse.up()
   await expect(nudge).toBeEnabled()
 
@@ -87,6 +95,16 @@ test.describe('touch casting', () => {
     await enterGame(page)
     const nudge = page.getByRole('button', { name: 'Nudge' })
     const instruction = page.locator('.target-instruction')
+    const labels = page.getByRole('group', { name: 'Powers' }).locator('.power-label')
+    await expect(labels).toHaveCount(5)
+    expect(await labels.evaluateAll(elements => elements.every(label => {
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const text = range.getBoundingClientRect()
+      const shell = label.closest('.power-shell')!.getBoundingClientRect()
+      return getComputedStyle(label).fontSize === '11px'
+        && text.left > shell.left && text.right < shell.right
+    }))).toBe(true)
     await nudge.tap()
     await expect(instruction).toHaveText('Tap the island to cast')
     await expect(nudge).toBeEnabled()
