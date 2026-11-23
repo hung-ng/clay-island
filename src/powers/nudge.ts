@@ -11,6 +11,7 @@ import { impactContext, type Power, type CastCtx } from './power'
 
 type Ripple = {
   start(): void
+  update(): void
   press(target: THREE.Object3D): void
   remove(): void
 }
@@ -88,7 +89,7 @@ function targetObject(ctx: CastCtx): THREE.Object3D | undefined {
   return undefined
 }
 
-function pokeRipple(ctx: CastCtx, reduced: boolean): Ripple {
+function pokeRipple(ctx: CastCtx): Ripple {
   const segments = 64
   const widths = [-0.17, -0.10, 0.10, 0.17]
   const geometry = new THREE.BufferGeometry()
@@ -147,12 +148,25 @@ function pokeRipple(ctx: CastCtx, reduced: boolean): Ripple {
     positions.needsUpdate = true
   }
 
-  let renderedAt = -1
-  if (!reduced) {
-    ring.onBeforeRender = () => {
+  let staticRing = false
+  return {
+    start: () => {
+      startedAt = performance.now()
+      ring.visible = true
+    },
+    update: () => {
+      if (ctx.reducedMotion()) {
+        if (!staticRing) {
+          placeRing(1.35)
+          for (const material of materials) material.opacity = 1
+          restoreTarget()
+          staticRing = true
+        }
+        return
+      }
+      staticRing = false
+
       const now = performance.now()
-      if (now === renderedAt) return
-      renderedAt = now
       const progress = Math.min(1, (now - startedAt) / 1050)
       placeRing(THREE.MathUtils.lerp(0.50, 2.05, 1 - (1 - progress) ** 2))
       for (const material of materials) material.opacity = Math.min(1, (1 - progress) * 1.8)
@@ -168,14 +182,6 @@ function pokeRipple(ctx: CastCtx, reduced: boolean): Ripple {
       )
       target.scale.copy(pressedScale)
       if (press === 1) restoreTarget()
-    }
-  }
-
-  return {
-    start: () => {
-      startedAt = performance.now()
-      placeRing(reduced ? 1.35 : 0.50)
-      ring.visible = true
     },
     press: object => {
       target = object
@@ -195,26 +201,32 @@ function pokeRipple(ctx: CastCtx, reduced: boolean): Ripple {
 export class Nudge implements Power {
   readonly id = 'nudge' as const
   readonly cooldown = 2
+  private ripple: Ripple | null = null
+
+  updateVisuals(): void { this.ripple?.update() }
 
   cast(ctx: CastCtx): Timeline {
     const y0 = ctx.island.sampleHeight(ctx.x, ctx.z)
-    const reduced = ctx.reducedMotion()
-    const ripple = pokeRipple(ctx, reduced)
+    const ripple = pokeRipple(ctx)
 
     return new Timeline()
       .at(0, () => {
         ctx.bus.emit({ type: 'power:anticipate', power: this.id, x: ctx.x, z: ctx.z })
         ripple.start()
+        this.ripple = ripple
       })
       .at(0.25, () => {
         const impact = impactContext(ctx)
-        const target = reduced ? undefined : targetObject(impact)
+        const target = ctx.reducedMotion() ? undefined : targetObject(impact)
         if (target) ripple.press(target)
         applyInteractions(resolveInteraction(this.id, impact.kind), impact, y0)
         ctx.bus.emit({
           type: 'power:impact', power: this.id, target: impact.kind, x: ctx.x, z: ctx.z,
         })
       })
-      .at(1.2, () => ripple.remove())
+      .at(1.2, () => {
+        this.ripple = null
+        ripple.remove()
+      })
   }
 }

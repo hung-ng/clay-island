@@ -140,7 +140,8 @@ world.setChipFx((x, z) => particles.burst({
 const sparks = lowFx ? null : new ParticleBurst(stageRoot, 360, 97, { glow: 2.8, radius: 0.08 })
 const shake = new Shake(reducedMotion)
 const meteor = new Meteor(camera)
-const powers = new PowerManager([meteor, new Lightning(), new Rain(), new Nudge(), new Wind()], {
+const nudge = new Nudge()
+const powers = new PowerManager([meteor, new Lightning(), new Rain(), nudge, new Wind()], {
   world,
   island,
   scene,
@@ -573,6 +574,7 @@ const loop = new GameLoop(
     const gameplayActive = simulatesGameplay(flow)
     if (gameplayActive) {
       meteor.updateVisuals()
+      nudge.updateVisuals()
       celebration?.update(dt)
       particles.update(dt)
       sparks?.update(dt)
