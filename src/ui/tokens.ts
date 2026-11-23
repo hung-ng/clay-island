@@ -55,8 +55,8 @@ export const PALETTE = {
   nightSkyHigh: '#141e33',
   nightSkyLow: '#34426c',
   nightKeyLight: '#a8c0e8',
-  nightFillSky: '#31406b',
-  nightFillGround: '#232633',
+  nightFillSky: '#7789b9',
+  nightFillGround: '#60546c',
   nightCloud: '#76829f', // moonlit, so the low deck never reads as holes in the sky
   // ui
   paper: '#e8d5b7', // clay-cream, the tray + journal surface

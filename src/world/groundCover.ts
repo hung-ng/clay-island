@@ -41,6 +41,19 @@ function tuftGeometry(rng: RNG): THREE.BufferGeometry {
   return merged
 }
 
+function blossomGeometry(): THREE.BufferGeometry {
+  const petals = Array.from({ length: 5 }, (_, index) => {
+    const angle = index * Math.PI * 2 / 5
+    const petal = new THREE.SphereGeometry(0.15, 8, 6)
+    petal.scale(1, 0.42, 0.8)
+    petal.rotateY(-angle)
+    return petal.translate(Math.cos(angle) * 0.16, 0.48, Math.sin(angle) * 0.16)
+  })
+  const merged = mergeGeometries(petals)!
+  for (const petal of petals) petal.dispose()
+  return merged
+}
+
 export class GroundCover {
   readonly group = new THREE.Group()
   private readonly layers: Array<{ mesh: THREE.InstancedMesh; items: Item[] }> = []
@@ -93,6 +106,39 @@ export class GroundCover {
     this.addLayer(pebbleGeometry, clayMaterial(PALETTE.unmodulated), pebbles, () => (
       new THREE.Color(PALETTE.stone).lerp(new THREE.Color(PALETTE.cloud), rng.range(0, 0.35))
     ))
+    this.addFlowerPatch(pebbleGeometry)
+  }
+
+  private addFlowerPatch(pebbleGeometry: THREE.BufferGeometry): void {
+    const rng = new RNG(61)
+    const flowers = Array.from({ length: 15 }, (_, index) => {
+      const angle = index * 2.4
+      const distance = Math.sqrt((index + 0.5) / 15)
+      return {
+        x: 9.2 + Math.cos(angle) * 1.7 * distance,
+        z: 0.9 + Math.sin(angle) * 1.9 * distance,
+        lift: 0,
+        scale: rng.range(0.76, 1.5),
+        tilt: rng.range(-0.22, 0.22),
+        yaw: rng.range(0, Math.PI * 2),
+      }
+    })
+    const stems = new THREE.CylinderGeometry(0.032, 0.04, 0.5, 6).translate(0, 0.24, 0)
+    const centres = new THREE.SphereGeometry(0.11, 8, 6).scale(1, 0.6, 1).translate(0, 0.55, 0)
+    const tint = [PALETTE.cloud, PALETTE.wildflower, PALETTE.smockC].map(color => new THREE.Color(color))
+    const leaf = new THREE.Color(PALETTE.leafB)
+    const pollen = new THREE.Color(PALETTE.ember)
+    const stone = new THREE.Color(PALETTE.stone)
+    const stones = [
+      { x: 10.4, z: -0.35, scale: 5.6 },
+      { x: 10.9, z: -0.1, scale: 3.4 },
+      { x: 8.4, z: 2.65, scale: 4.4 },
+    ].map(item => ({ ...item, lift: 0.05, tilt: rng.range(-0.32, 0.32), yaw: rng.range(0, Math.PI * 2) }))
+    const material = clayMaterial(PALETTE.unmodulated)
+    this.addLayer(stems, material, flowers, () => leaf)
+    this.addLayer(blossomGeometry(), material, flowers, index => tint[index % tint.length]!)
+    this.addLayer(centres, material, flowers, () => pollen)
+    this.addLayer(pebbleGeometry, material, stones, () => stone)
   }
 
   /** Re-seat everything on the current ground and hide what a crater swallowed. */
