@@ -275,10 +275,11 @@ export function createScene(options: SceneOptions) {
     stageRoot.position.y = reduced ? 0 : Math.sin(elapsed * 0.15) * 0.3
   }
 
+  let skyRedrawCooldown = 0
   let lastSkyHigh: string = PALETTE.skyHigh
   let lastSkyLow: string = PALETTE.skyLow
 
-  function applyDay(params: DayParams): void {
+  function applyDay(params: DayParams, dt: number, forceSky = false): void {
     key.color.set(params.keyColor)
     key.intensity = params.keyIntensity
     // Reduced quality bypasses shadows; a moving sun buys nothing there.
@@ -296,7 +297,10 @@ export function createScene(options: SceneOptions) {
     fill.intensity = params.fillIntensity
     cloudMaterial.color.set(params.cloudTint)
 
-    if (params.skyHigh !== lastSkyHigh || params.skyLow !== lastSkyLow) {
+    skyRedrawCooldown -= dt
+    const skyChanged = params.skyHigh !== lastSkyHigh || params.skyLow !== lastSkyLow
+    if (forceSky || (skyRedrawCooldown <= 0 && skyChanged)) {
+      skyRedrawCooldown = 0.25
       lastSkyHigh = params.skyHigh
       lastSkyLow = params.skyLow
       sky.redraw(params.skyHigh, params.skyLow)

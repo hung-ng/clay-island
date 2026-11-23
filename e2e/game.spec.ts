@@ -33,6 +33,31 @@ test('can play from the opening title, unlock sound, and replay from Settings', 
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
 })
 
+test('refreshes the sky when Settings changes the time of day', async ({ page }) => {
+  await page.addInitScript(() => {
+    const fillRect = CanvasRenderingContext2D.prototype.fillRect
+    let redraws = 0
+    CanvasRenderingContext2D.prototype.fillRect = function (x, y, width, height) {
+      fillRect.call(this, x, y, width, height)
+      if (this.canvas.width === 2 && this.canvas.height === 256) {
+        document.documentElement.dataset.skyRedraws = String(++redraws)
+      }
+    }
+  })
+  await enterGame(page)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const root = page.locator('html')
+
+  for (const mode of ['Night', 'Day', 'Auto']) {
+    const before = Number(await root.getAttribute('data-sky-redraws'))
+    const radio = settings.getByRole('radio', { name: mode, exact: true })
+    await radio.check()
+    await expect(radio).toBeChecked()
+    await expect.poll(async () => Number(await root.getAttribute('data-sky-redraws'))).toBeGreaterThan(before)
+  }
+})
+
 test('keeps the desktop Moment toast in frame under reduced motion', async ({ page }) => {
   await enterGame(page)
   await page.keyboard.press('2')

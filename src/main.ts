@@ -104,6 +104,7 @@ dayClock.setMode(
 const canonicalDay = sampleAt(GOLDEN_T)
 const nightSky = new NightSky(scene, stageRoot, lowFx)
 let lastDayKind = dayClock.kind
+let forceSkyRedraw = true
 
 const gameplay = buildInitialWorld(blueprint, startup.lowFx, reducedMotion)
 const { island, world } = gameplay
@@ -311,6 +312,7 @@ settingsUI = createSettingsUI(ui, {
   onTimeOfDayChange(mode) {
     preferences.setTimeOfDay(mode)
     dayClock.setMode(mode)
+    forceSkyRedraw = true
     settingsUI?.setTimeOfDay(mode)
   },
   onResetCamera() {
@@ -395,6 +397,7 @@ world.bus.on((event) => {
 })
 
 function createDirector(generation: number): PrologueDirector {
+  forceSkyRedraw = true
   return new PrologueDirector({
     blueprint,
     lowFx: startup.lowFx,
@@ -405,6 +408,7 @@ function createDirector(generation: number): PrologueDirector {
     onCue: cue => sfx.prologue(cue.kind),
     onFinished: () => {
       if (flow.generation !== generation || flow.phase !== 'prologue') return
+      forceSkyRedraw = true
       if (flow.mode === 'replay') {
         beginReplayOutboundCover(generation)
         return
@@ -492,6 +496,7 @@ function beginReplayOutboundCover(generation: number): void {
         stageRoot.rotation.copy(replayRestore.stageRotation)
       }
       flow = gameplayFlow
+      forceSkyRedraw = true
       replayRestore = null
       titleUI.hide()
       setGameplayControls(true)
@@ -586,7 +591,8 @@ const loop = new GameLoop(
     const dayParams = gameplayActive || coveringGameplay
       ? dayClock.sample()
       : director?.dayParams() ?? canonicalDay
-    applyDay(dayParams)
+    applyDay(dayParams, dt, forceSkyRedraw)
+    forceSkyRedraw = false
     if (gameplayActive) world.setNightLevel(dayParams.fireflyLevel)
     nightSky.setLevels(dayParams.starOpacity, dayParams.fireflyLevel)
     sfx.update(ambientDt, dayParams.fireflyLevel, gameplayActive ? world.ambientFireCount() : 0)
