@@ -1639,7 +1639,7 @@ body {
 }
 
 :root[data-reduced-motion='true'] .moment-toast {
-  transform: translate(-50%, 0) rotate(-1deg);
+  transform: translate(var(--toast-centering), 0) rotate(-1deg);
   transition: opacity 140ms ease !important;
 }
 

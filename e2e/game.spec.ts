@@ -33,6 +33,17 @@ test('can play from the opening title, unlock sound, and replay from Settings', 
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
 })
 
+test('keeps the desktop Moment toast in frame under reduced motion', async ({ page }) => {
+  await enterGame(page)
+  await page.keyboard.press('2')
+  await page.keyboard.press('Enter')
+  const toast = page.locator('.moment-toast.show')
+  await expect(toast).toContainText('Flash Fry')
+  const box = (await toast.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+})
+
 test('teaches keyboard casting until the first Meteor cast and remembers it on reload', async ({ page }) => {
   await enterGame(page)
   const status = page.locator('.target-readout')
