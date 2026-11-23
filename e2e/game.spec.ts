@@ -41,6 +41,7 @@ test('refreshes the sky when Settings changes the time of day', async ({ page })
       fillRect.call(this, x, y, width, height)
       if (this.canvas.width === 2 && this.canvas.height === 256) {
         document.documentElement.dataset.skyRedraws = String(++redraws)
+        document.documentElement.dataset.skyRed = String(this.getImageData(0, 0, 1, 1).data[0])
       }
     }
   })
@@ -48,6 +49,7 @@ test('refreshes the sky when Settings changes the time of day', async ({ page })
   await page.getByRole('button', { name: 'Settings' }).click()
   const settings = page.getByRole('dialog', { name: 'Settings' })
   const root = page.locator('html')
+  const skyRed = async () => Number(await root.getAttribute('data-sky-red'))
 
   for (const mode of ['Night', 'Day', 'Auto']) {
     const before = Number(await root.getAttribute('data-sky-redraws'))
@@ -55,6 +57,8 @@ test('refreshes the sky when Settings changes the time of day', async ({ page })
     await radio.check()
     await expect(radio).toBeChecked()
     await expect.poll(async () => Number(await root.getAttribute('data-sky-redraws'))).toBeGreaterThan(before)
+    if (mode === 'Night') await expect.poll(skyRed).toBeLessThan(40)
+    if (mode === 'Day') await expect.poll(skyRed).toBeGreaterThan(140)
   }
 })
 

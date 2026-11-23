@@ -322,6 +322,7 @@ settingsUI = createSettingsUI(ui, {
   onTimeOfDayChange(mode) {
     preferences.setTimeOfDay(mode)
     dayClock.setMode(mode)
+    dayClock.tick(0)
     forceSkyRedraw = true
     settingsUI?.setTimeOfDay(mode)
   },
