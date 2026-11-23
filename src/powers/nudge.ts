@@ -3,6 +3,7 @@ import { RNG } from '../core/rng'
 import { Timeline } from '../core/timeline'
 import { PALETTE } from '../ui/tokens'
 import type { SuggestionKind } from '../villagers/fsm'
+import { ISLAND_RADIUS } from '../world/island'
 import { MAX_HUTS } from '../world/world'
 import { resolveInteraction } from './matrix'
 import { applyInteractions } from './outcomes'
@@ -10,6 +11,7 @@ import { impactContext, type Power, type CastCtx } from './power'
 
 type Ripple = {
   start(): void
+  press(target: THREE.Object3D): void
   remove(): void
 }
 
@@ -76,49 +78,116 @@ export function groundNudge(ctx: GroundNudgeCtx): SuggestionKind {
   return 'gather'
 }
 
-function pokeRipple(
-  parent: THREE.Object3D,
-  x: number,
-  y: number,
-  z: number,
-): Ripple {
-  const geometry = new THREE.RingGeometry(0.32, 0.48, 36)
-  const material = new THREE.MeshBasicMaterial({
-    color: PALETTE.paper,
+function targetObject(ctx: CastCtx): THREE.Object3D | undefined {
+  if (ctx.kind === 'villager') return ctx.world.villagerAt(ctx.x, ctx.z)?.group
+  if (ctx.kind === 'tree') return ctx.world.treeAt(ctx.x, ctx.z)?.group
+  if (ctx.kind === 'pond') return ctx.world.pondAt(ctx.x, ctx.z)?.group
+  if (ctx.kind === 'campfire') return ctx.world.campfire.group
+  if (ctx.kind === 'hut') return ctx.world.objectsNear(ctx.x, ctx.z, 1.6)
+    .find(object => object.kind === 'hut')?.group
+  return undefined
+}
+
+function pokeRipple(ctx: CastCtx, reduced: boolean): Ripple {
+  const segments = 64
+  const widths = [-0.17, -0.10, 0.10, 0.17]
+  const geometry = new THREE.BufferGeometry()
+  const positions = new THREE.BufferAttribute(new Float32Array(segments * widths.length * 3), 3)
+  geometry.setAttribute('position', positions)
+  const indices: number[] = []
+  for (let band = 0; band < widths.length - 1; band++) {
+    const start = indices.length
+    for (let i = 0; i < segments; i++) {
+      const a = i * widths.length + band
+      const b = ((i + 1) % segments) * widths.length + band
+      indices.push(a, b, a + 1, b, b + 1, a + 1)
+    }
+    geometry.addGroup(start, indices.length - start, band === 1 ? 0 : 1)
+  }
+  geometry.setIndex(indices)
+
+  const materials = [PALETTE.cloud, PALETTE.lipShadow].map(color => new THREE.MeshBasicMaterial({
+    color,
     transparent: true,
-    opacity: 0.78,
     depthWrite: false,
     side: THREE.DoubleSide,
-  })
-  const ring = new THREE.Mesh(geometry, material)
+  }))
+  const ring = new THREE.Mesh(geometry, materials)
   ring.name = 'nudge-poke-ripple'
   ring.frustumCulled = false
-  ring.position.set(x, y + 0.08, z)
-  ring.rotation.x = -Math.PI / 2
-  ring.scale.setScalar(0.2)
   ring.visible = false
-  parent.add(ring)
+  ctx.island.group.add(ring)
 
-  let startedAt = Number.POSITIVE_INFINITY
-  let removed = false
-  ring.onBeforeRender = () => {
-    if (!Number.isFinite(startedAt) || removed) return
-    const progress = Math.min(1, (performance.now() - startedAt) / 950)
-    ring.scale.setScalar(THREE.MathUtils.lerp(0.2, 4.6, 1 - (1 - progress) ** 2))
-    material.opacity = (1 - progress) * 0.78
+  let startedAt = 0
+  let pressedAt = 0
+  let target: THREE.Object3D | null = null
+  const baseScale = new THREE.Vector3()
+  const pressedScale = new THREE.Vector3()
+  const restoreTarget = (): void => {
+    if (target?.scale.equals(pressedScale)) target.scale.copy(baseScale)
+    target = null
+  }
+
+  const placeRing = (radius: number): void => {
+    for (let i = 0; i < segments; i++) {
+      const angle = i * Math.PI * 2 / segments
+      const cos = Math.cos(angle)
+      const sin = Math.sin(angle)
+      for (let band = 0; band < widths.length; band++) {
+        let x = ctx.x + cos * (radius + widths[band]!)
+        let z = ctx.z + sin * (radius + widths[band]!)
+        const edge = Math.max(1, Math.hypot(x, z) / (ISLAND_RADIUS - 0.05))
+        x /= edge
+        z /= edge
+        const ground = ctx.island.sampleHeight(x, z)
+        const water = ctx.world.pondAt(x, z)?.group.position.y ?? ground
+        positions.setXYZ(i * widths.length + band, x, Math.max(ground, water) + 0.075, z)
+      }
+    }
+    positions.needsUpdate = true
+  }
+
+  let renderedAt = -1
+  if (!reduced) {
+    ring.onBeforeRender = () => {
+      const now = performance.now()
+      if (now === renderedAt) return
+      renderedAt = now
+      const progress = Math.min(1, (now - startedAt) / 1050)
+      placeRing(THREE.MathUtils.lerp(0.50, 2.05, 1 - (1 - progress) ** 2))
+      for (const material of materials) material.opacity = Math.min(1, (1 - progress) * 1.8)
+      if (!target) return
+      const press = Math.min(1, (now - pressedAt) / 440)
+      // The villager's spawn animation may also have changed its scale.
+      if (!target.scale.equals(pressedScale)) baseScale.copy(target.scale)
+      const amount = Math.sin(press * Math.PI * 2) * (1 - press) * 0.29
+      pressedScale.set(
+        baseScale.x * (1 + amount * 0.48),
+        baseScale.y * (1 - amount),
+        baseScale.z * (1 + amount * 0.48),
+      )
+      target.scale.copy(pressedScale)
+      if (press === 1) restoreTarget()
+    }
   }
 
   return {
     start: () => {
       startedAt = performance.now()
+      placeRing(reduced ? 1.35 : 0.50)
       ring.visible = true
     },
+    press: object => {
+      target = object
+      pressedAt = performance.now()
+      baseScale.copy(object.scale)
+      pressedScale.copy(object.scale)
+    },
     remove: () => {
-      if (removed) return
-      removed = true
-      parent.remove(ring)
+      restoreTarget()
+      ctx.island.group.remove(ring)
       geometry.dispose()
-      material.dispose()
+      for (const material of materials) material.dispose()
     },
   }
 }
@@ -129,7 +198,8 @@ export class Nudge implements Power {
 
   cast(ctx: CastCtx): Timeline {
     const y0 = ctx.island.sampleHeight(ctx.x, ctx.z)
-    const ripple = pokeRipple(ctx.island.group, ctx.x, y0, ctx.z)
+    const reduced = ctx.reducedMotion()
+    const ripple = pokeRipple(ctx, reduced)
 
     return new Timeline()
       .at(0, () => {
@@ -138,6 +208,8 @@ export class Nudge implements Power {
       })
       .at(0.25, () => {
         const impact = impactContext(ctx)
+        const target = reduced ? undefined : targetObject(impact)
+        if (target) ripple.press(target)
         applyInteractions(resolveInteraction(this.id, impact.kind), impact, y0)
         ctx.bus.emit({
           type: 'power:impact', power: this.id, target: impact.kind, x: ctx.x, z: ctx.z,
