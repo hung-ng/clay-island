@@ -145,16 +145,17 @@ export function createSettingsUI(ui: HTMLElement, options: SettingsUIOptions): S
   status.className = 'settings-status'
   status.setAttribute('aria-live', 'polite')
 
-  body.append(
-    soundButton,
-    qualityGroup,
-    timeGroup,
-    autoRotateButton,
-    reducedMotionButton,
-    resetButton,
-    replayButton,
-    status,
-  )
+  const sceneControls = document.createElement('div')
+  sceneControls.className = 'settings-scene'
+  sceneControls.setAttribute('role', 'group')
+  sceneControls.setAttribute('aria-label', 'Time and motion')
+  sceneControls.append(timeGroup, autoRotateButton, reducedMotionButton)
+
+  const actions = document.createElement('div')
+  actions.className = 'settings-actions'
+  actions.append(resetButton, replayButton)
+
+  body.append(soundButton, sceneControls, qualityGroup, actions, status)
 
   const confirmation = document.createElement('div')
   confirmation.className = 'settings-confirmation'

@@ -1420,6 +1420,20 @@ body {
   gap: 10px;
 }
 
+.settings-scene {
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink-soft) 42%, transparent);
+}
+
+.settings-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
 .settings-toggle,
 .settings-action,
 .settings-confirmation button {
@@ -1463,6 +1477,10 @@ body {
   padding: 9px 10px 10px;
   border: 2px solid color-mix(in srgb, var(--ink-soft) 58%, transparent);
   border-radius: 9px 13px 8px 12px / 12px 8px 13px 9px;
+}
+
+.settings-time {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .settings-quality legend {
