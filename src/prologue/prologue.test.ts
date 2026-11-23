@@ -333,6 +333,33 @@ describe('PrologueDirector', () => {
     expect(camera.setPose).toHaveBeenLastCalledWith(CAMERA_HOME)
   })
 
+  it('settles the campfire to the same daylight intensity when skipping from night', () => {
+    const blueprint = createInitialWorldBlueprint(7)
+    const makeDirector = () => new PrologueDirector({
+      blueprint,
+      lowFx: false,
+      stageRoot: new THREE.Group(),
+      camera: fakeCamera() as never,
+      reducedMotion: () => false,
+      onCue: vi.fn(),
+      onFinished: vi.fn(),
+    })
+    const intensity = (director: PrologueDirector) => director.set.campfire.group.children
+      .find(light => light instanceof THREE.PointLight)!.intensity
+    const skipped = makeDirector()
+    const played = makeDirector()
+
+    skipped.update(7.5)
+    expect(intensity(skipped)).toBeCloseTo(7)
+    skipped.skip()
+    played.update(PROLOGUE_DURATION)
+    expect(intensity(played)).toBeCloseTo(1.5)
+    expect(intensity(skipped)).toBe(intensity(played))
+
+    skipped.dispose()
+    played.dispose()
+  })
+
   it('exposes its current day sample so the render loop can sweep night effects', () => {
     const blueprint = createInitialWorldBlueprint(7)
     const director = new PrologueDirector({

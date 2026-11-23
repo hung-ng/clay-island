@@ -588,7 +588,6 @@ const loop = new GameLoop(
       : director?.dayParams() ?? canonicalDay
     applyDay(dayParams)
     if (gameplayActive) world.setNightLevel(dayParams.fireflyLevel)
-    else director?.set.setNightLevel(dayParams.fireflyLevel)
     nightSky.setLevels(dayParams.starOpacity, dayParams.fireflyLevel)
     sfx.update(ambientDt, dayParams.fireflyLevel, gameplayActive ? world.ambientFireCount() : 0)
     nightSky.update(ambientDt, reducedMotion())

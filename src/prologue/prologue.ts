@@ -234,6 +234,7 @@ export class PrologueSet {
     if (this.disposed) return
     this.applyTrees(state)
     this.applyHuts(state)
+    applyNightLighting(this.huts, this.campfire, state.day.fireflyLevel)
     this.applyCampfire(state)
     state.actorStates.forEach((actorState, index) => this.actors[index]?.apply(actorState))
     this.applyMaterialPiles(state)
@@ -256,11 +257,6 @@ export class PrologueSet {
     this.campfire.settleFlames()
     setPresentationOpacity(this.campfire.group, 1)
     this.group.rotation.set(0, this.blueprint.stageRotationY, 0)
-  }
-
-  /** The time-lapse nights light the doorways and campfire like gameplay does. */
-  setNightLevel(level: number): void {
-    applyNightLighting(this.huts, this.campfire, level)
   }
 
   handoffRecords(): HandoffRecord[] {
