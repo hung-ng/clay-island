@@ -844,14 +844,16 @@ body {
 }
 
 .moment-toast {
+  --toast-centering: 0%;
   position: fixed;
-  top: 22px;
-  left: 50%;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 106px);
   display: grid;
+  box-sizing: border-box;
+  width: min(330px, calc(100vw - 32px));
   gap: 2px;
-  min-width: min(330px, calc(100vw - 32px));
   padding: 10px 14px 11px;
-  transform: translate(-50%, -18px) rotate(-1deg);
+  transform: translate(var(--toast-centering), 12px) rotate(-1deg);
   border: 2px solid var(--ink-soft);
   border-radius: 8px 5px 9px 6px;
   background: var(--paper);
@@ -860,8 +862,16 @@ body {
   transition: opacity 140ms ease, transform 320ms ease;
 }
 
+.moment-toast[hidden] {
+  display: none;
+}
+
+#ui > .moment-toast {
+  pointer-events: none;
+}
+
 .moment-toast.show {
-  transform: translate(-50%, 0) rotate(-1deg);
+  transform: translate(var(--toast-centering), 0) rotate(-1deg);
   opacity: 1;
 }
 
@@ -1729,6 +1739,12 @@ body {
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.04em;
+  }
+
+  .moment-toast {
+    --toast-centering: -50%;
+    left: 50%;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 178px);
   }
 
   .target-readout {
