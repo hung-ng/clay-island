@@ -24,11 +24,11 @@ describe('prologue choreography', () => {
     expect(prologueStateAt(0, blueprint).hutStages).toEqual([0, 0, 0])
     expect(prologueStateAt(CAMPFIRE_BEATS[0] - 0.1, blueprint).campfireProgress).toBe(0)
     expect(prologueStateAt(CAMPFIRE_IGNITE - 0.1, blueprint).campfireProgress).toBeCloseTo(0.99)
-    expect(prologueStateAt(CAMPFIRE_IGNITE, blueprint).ignited).toBe(true)
+    expect(prologueStateAt(CAMPFIRE_IGNITE, blueprint).campfireProgress).toBe(1)
     const final = prologueStateAt(PROLOGUE_DURATION, blueprint)
     expect(final.hutStages).toEqual([1, 1, 1])
     expect(final.treeGrowth).toBe(1)
-    expect(final.ignited).toBe(true)
+    expect(final.campfireProgress).toBe(1)
   })
 
   it('grows huts continuously rather than snapping between stages', () => {

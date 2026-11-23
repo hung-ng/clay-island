@@ -4,7 +4,7 @@ import { CAMERA_HOME, smooth01, type IslandFraming } from '../camera/policy'
 import { GOLDEN_T, sampleAt, type DayParams } from '../core/dayClock'
 import { RNG } from '../core/rng'
 import { clayMaterial } from '../fx/clayMaterial'
-import { PALETTE } from '../ui/tokens'
+import { PALETTE, TIMING } from '../ui/tokens'
 import type { InitialWorldBlueprint } from '../world/blueprint'
 import type { GameplayWorldSet } from '../world/initial'
 import { Island } from '../world/island'
@@ -145,24 +145,18 @@ function setPresentationOpacity(root: THREE.Object3D, amount: number): void {
 
 function materialPile(
   id: string,
-  kind: 'wood' | 'stone',
   x: number,
   y: number,
   z: number,
   lowFx: boolean,
 ): THREE.Mesh {
-  const mesh = kind === 'wood'
-    ? new THREE.Mesh(
-        new THREE.CylinderGeometry(0.09, 0.11, 0.72, 7),
-        clayMaterial(PALETTE.bark),
-      )
-    : new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.18, 0),
-        clayMaterial(PALETTE.stone),
-      )
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.11, 0.72, 7),
+    clayMaterial(PALETTE.bark),
+  )
   mesh.name = id
   mesh.position.set(x, y + 0.12, z)
-  if (kind === 'wood') mesh.rotation.z = Math.PI / 2
+  mesh.rotation.z = Math.PI / 2
   mesh.castShadow = !lowFx
   return mesh
 }
@@ -341,10 +335,8 @@ export class PrologueSet {
 
   private applyCampfire(state: PrologueState): void {
     this.campfire.setConstructionProgress(state.campfireProgress)
-    // Gameplay drives the flame from the shared quantized clock, which never
-    // runs during the prologue; without this the fire lights and then sits
-    // frozen. The 12fps prologue frame counter is the same cadence.
-    this.campfire.update(0, state.frame / 12)
+    // The prologue's frame counter runs at the gameplay clock's cadence.
+    this.campfire.update(0, state.frame / TIMING.fps)
     if (!state.reducedMotion || state.campfireProgress <= 0) {
       setPresentationOpacity(this.campfire.group, 1)
       return
@@ -377,7 +369,6 @@ export class PrologueSet {
         const z = hut.z
         const pile = materialPile(
           `prologue-material-hut-${hutIndex}-${stage}`,
-          'wood',
           x,
           this.island.sampleHeight(x, z),
           z,
@@ -394,7 +385,6 @@ export class PrologueSet {
       const z = Math.sin(angle) * 1.65
       const pile = materialPile(
         `prologue-material-fire-${stage}`,
-        'wood',
         x,
         this.island.sampleHeight(x, z),
         z,

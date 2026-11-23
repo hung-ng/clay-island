@@ -85,7 +85,6 @@ export type PrologueState = {
   treeGrowths: readonly number[]
   hutStages: readonly [number, number, number]
   campfireProgress: number
-  ignited: boolean
   campfireBeat: number
   actorStates: readonly ActorState[]
   camera: CameraPose
@@ -373,7 +372,6 @@ export function prologueStateAt(
     treeGrowths: treeProps.map((_, tree) => treeGrowthAt(clamped, tree)),
     hutStages,
     campfireProgress,
-    ignited: clamped >= CAMPFIRE_IGNITE,
     campfireBeat: clamped >= CAMPFIRE_IGNITE ? CAMPFIRE_IGNITE : CAMPFIRE_BEATS[campfireStage - 1] ?? 0,
     actorStates: blueprint.villagers.map((spec, actor) =>
       actorState(clamped, frame, spec, actor, huts, fire, treeProps, reducedMotion)),
