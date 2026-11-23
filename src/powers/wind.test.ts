@@ -158,14 +158,19 @@ describe('Wind', () => {
     expect(outside.sway).not.toHaveBeenCalled()
   })
 
-  it('shortens the bounded gust under reduced motion, same outcomes', () => {
+  it('shows the static sweep without swaying trees under reduced motion', () => {
     const tree: StubTree = { x: 5, z: 1, sway: vi.fn() }
     const { ctx, world } = castContext('tree', { reduced: true, trees: [tree] })
 
-    new Wind().cast(ctx).update(1.05)
+    const timeline = new Wind().cast(ctx)
+    timeline.update(1.05)
 
-    expect(tree.sway).toHaveBeenCalledWith(1, 0, 1.2)
+    const sweep = ctx.island.group.getObjectByName('wind-gust')
+    expect(sweep?.visible).toBe(true)
+    expect(tree.sway).not.toHaveBeenCalled()
     expect(world.dropFruitNear).toHaveBeenCalled()
+    timeline.update(1)
+    expect(sweep?.visible).toBe(false)
   })
 
   it('rolls an ember when the gust contains the campfire, even from nearby ground', () => {
@@ -324,17 +329,14 @@ describe('Wind', () => {
     const { ctx } = castContext('ground')
     const timeline = new Wind().cast(ctx)
     const gust = ctx.island.group.getObjectByName('wind-gust')
-    const instanceDisposals = ['wind-leaves', 'wind-dust'].map(name => {
-      const mesh = gust?.getObjectByName(name)
-      if (!(mesh instanceof THREE.InstancedMesh)) throw new Error(`Missing ${name}`)
-      return vi.spyOn(mesh, 'dispose')
-    })
+    if (!(gust instanceof THREE.InstancedMesh)) throw new Error('Missing wind sweep')
+    const dispose = vi.spyOn(gust, 'dispose')
 
     timeline.update(10)
 
     expect(timeline.done).toBe(true)
     expect(ctx.island.group.getObjectByName('wind-gust')).toBeUndefined()
-    for (const dispose of instanceDisposals) expect(dispose).toHaveBeenCalledOnce()
+    expect(dispose).toHaveBeenCalledOnce()
     expect(new Wind().cooldown).toBe(3)
   })
 })

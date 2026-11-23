@@ -1,7 +1,5 @@
 import * as THREE from 'three'
 import { Timeline } from '../core/timeline'
-import { clayMaterial } from '../fx/clayMaterial'
-import { wobble } from '../fx/wobble'
 import { PALETTE } from '../ui/tokens'
 import { ISLAND_RADIUS } from '../world/island'
 import { resolveInteraction } from './matrix'
@@ -34,114 +32,87 @@ export function gustDirection(x: number, z: number): { x: number; z: number } {
 
 type GustActor = {
   start(): void
-  gust(): void
   settle(): void
   remove(): void
 }
 
-/** A bounded field of instanced leaf and dust streaks along the gust line. */
+/** Tapered clay streaks travelling together across the gust's width. */
 function gustField(ctx: CastCtx, reduced: boolean, gustSeconds: number): GustActor {
   const direction = gustDirection(ctx.x, ctx.z)
-  const total = ctx.lowFx ? 28 : 84
-  const group = new THREE.Group()
-  group.name = 'wind-gust'
-  group.position.set(ctx.x, 0, ctx.z)
-  group.visible = false
-
-  const geometry = wobble(new THREE.SphereGeometry(0.055, 6, 5), ctx.rng, 0.012)
-  const leafMaterial = clayMaterial(PALETTE.leafA, { flat: true })
-  const dustMaterial = clayMaterial(PALETTE.dirt, { flat: true })
-  const leaves = new THREE.InstancedMesh(geometry, leafMaterial, Math.ceil(total * 0.6))
-  const dust = new THREE.InstancedMesh(geometry, dustMaterial, Math.floor(total * 0.4))
-  leaves.name = 'wind-leaves'
-  dust.name = 'wind-dust'
-  const dummy = new THREE.Object3D()
-  dummy.scale.setScalar(0)
-  dummy.updateMatrix()
-  for (const mesh of [leaves, dust]) {
-    mesh.frustumCulled = false
-    for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, dummy.matrix)
-    group.add(mesh)
-  }
-
-  const lane = new Float32Array(total)
-  const along = new Float32Array(total)
-  const phase = new Float32Array(total)
-  const speed = new Float32Array(total)
-  const height = new Float32Array(total)
-  for (let i = 0; i < total; i++) {
-    lane[i] = ctx.rng.range(-WIND.radius * 0.85, WIND.radius * 0.85)
-    along[i] = ctx.rng.range(-WIND.radius, WIND.radius)
-    phase[i] = ctx.rng.next()
-    speed[i] = ctx.rng.range(0.55, 1.05)
-    height[i] = ctx.rng.range(0.25, 1.7)
-  }
-
   const perpendicular = { x: -direction.z, z: direction.x }
-  let startedAt = Number.POSITIVE_INFINITY
-  let gustAt = Number.POSITIVE_INFINITY
-  let settleAt = Number.POSITIVE_INFINITY
+  const geometry = new THREE.SphereGeometry(1, 16, 6)
+  const vertices = geometry.attributes.position!
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i)
+    const width = 0.7 + x * 0.45
+    const arch = 1 - x * x
+    vertices.setXYZ(
+      i, x,
+      vertices.getY(i) * width + arch * 1.3,
+      vertices.getZ(i) * width - arch * 1.8,
+    )
+  }
+  geometry.computeVertexNormals()
+
+  const lanes = [-4.4, -3.25, -2.2, -1.1, 0, 1.1, 2.2, 3.25, 4.4]
+  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
+  const sweep = new THREE.InstancedMesh(geometry, material, lanes.length * 2)
+  sweep.name = 'wind-gust'
+  sweep.frustumCulled = false
+  sweep.visible = false
+  ctx.island.group.add(sweep)
+
+  const streak = new THREE.Object3D()
+  streak.rotation.y = Math.atan2(-direction.z, direction.x)
+  const ice = new THREE.Color(PALETTE.rainDrop)
+  const cream = new THREE.Color(PALETTE.cloud)
+  for (let i = 0; i < sweep.count; i++) sweep.setColorAt(i, i % 2 === 0 ? ice : cream)
+
+  let gustAt = 0
   let removed = false
-
-  const place = (index: number, streakAlong: number, scale: number): void => {
-    const x = direction.x * streakAlong + perpendicular.x * lane[index]!
-    const z = direction.z * streakAlong + perpendicular.z * lane[index]!
-    const outsideIsland = Math.hypot(ctx.x + x, ctx.z + z) > ISLAND_RADIUS
-    if (outsideIsland) {
-      dummy.position.set(x, 0, z)
-      dummy.scale.setScalar(0)
-    } else {
-      const ground = ctx.island.sampleHeight(ctx.x + x, ctx.z + z)
-      dummy.position.set(x, ground + height[index]!, z)
-      dummy.scale.set(scale * 0.8, scale * 0.8, scale * (reduced ? 1 : 3.2))
+  const place = (progress: number): void => {
+    const intensity = reduced ? 1 : Math.sin(progress * Math.PI)
+    material.opacity = reduced ? 0.95 : 0.22 + 0.76 * intensity
+    for (let i = 0; i < lanes.length; i++) {
+      const lane = lanes[i]!
+      for (let line = 0; line < 2; line++) {
+        const offset = (i % 3 - 1) * 0.9 - line * 2
+        const along = reduced ? offset + 0.6 : -4.8 + progress * 10 + offset
+        const cross = lane + line * 0.23
+        const x = ctx.x + direction.x * along + perpendicular.x * cross
+        const z = ctx.z + direction.z * along + perpendicular.z * cross
+        const edge = THREE.MathUtils.clamp((ISLAND_RADIUS - Math.hypot(x, z)) / 1.2, 0, 1)
+        const length = (line === 0 ? 2.45 : 1.05) * (0.65 + 0.35 * intensity)
+        streak.position.set(x, ctx.island.sampleHeight(x, z) + 0.82 + (i % 3) * 0.18, z)
+        streak.scale.set(length * edge, 0.10 * edge, 0.26 * edge)
+        streak.updateMatrix()
+        sweep.setMatrixAt(i * 2 + line, streak.matrix)
+      }
     }
-    dummy.rotation.set(0, Math.atan2(direction.x, direction.z), 0)
-    dummy.updateMatrix()
-    if (index < leaves.count) leaves.setMatrixAt(index, dummy.matrix)
-    else dust.setMatrixAt(index - leaves.count, dummy.matrix)
+    sweep.instanceMatrix.needsUpdate = true
   }
 
-  const render = (): void => {
-    if (!Number.isFinite(startedAt) || removed) return
-    const now = performance.now()
-    const anticipation = Math.min(1, (now - startedAt) / (WIND.anticipationSeconds * 1000))
-    let strength = anticipation * 0.25
-    if (Number.isFinite(gustAt)) {
-      const gustProgress = Math.min(1, (now - gustAt) / (gustSeconds * 1000))
-      strength = 0.25 + Math.sin(gustProgress * Math.PI) * 0.75
+  if (!reduced) {
+    sweep.onBeforeRender = () => {
+      const progress = Math.min(1, (performance.now() - gustAt) / (gustSeconds * 1000))
+      place(progress)
     }
-    if (Number.isFinite(settleAt)) {
-      strength *= Math.max(0, 1 - (now - settleAt) / 600)
-    }
-    const travelled = Number.isFinite(gustAt) ? (now - gustAt) / 1000 : 0
-    for (let i = 0; i < total; i++) {
-      const cycle = (phase[i]! + travelled * speed[i]!) % 1
-      const streakAlong = reduced ? along[i]! : (cycle * 2 - 1) * WIND.radius
-      place(i, streakAlong, strength * Math.sin(cycle * Math.PI))
-    }
-    leaves.instanceMatrix.needsUpdate = true
-    dust.instanceMatrix.needsUpdate = true
   }
-
-  leaves.onBeforeRender = render
-  ctx.island.group.add(group)
 
   return {
     start: () => {
-      startedAt = performance.now()
-      group.visible = true
+      gustAt = performance.now()
+      place(0)
+      sweep.visible = true
     },
-    gust: () => { gustAt = performance.now() },
-    settle: () => { settleAt = performance.now() },
+    settle: () => { sweep.visible = false },
     remove: () => {
       if (removed) return
       removed = true
-      ctx.island.group.remove(group)
-      leaves.dispose()
-      dust.dispose()
+      ctx.island.group.remove(sweep)
+      sweep.dispose()
       geometry.dispose()
-      leafMaterial.dispose()
-      dustMaterial.dispose()
+      material.dispose()
     },
   }
 }
@@ -161,13 +132,12 @@ export class Wind implements Power {
     return new Timeline()
       .at(0, () => {
         ctx.bus.emit({ type: 'power:anticipate', power: this.id, x: ctx.x, z: ctx.z })
-        actor.start()
       })
       .at(WIND.anticipationSeconds, () => {
         const impact = impactContext(ctx)
-        actor.gust()
+        actor.start()
         for (const tree of ctx.world.trees) {
-          if (Math.hypot(tree.x - ctx.x, tree.z - ctx.z) <= WIND.radius) {
+          if (!reduced && Math.hypot(tree.x - ctx.x, tree.z - ctx.z) <= WIND.radius) {
             tree.sway(direction.x, direction.z, gustSeconds)
           }
         }
