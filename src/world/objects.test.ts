@@ -319,10 +319,9 @@ describe('Tree fruit', () => {
       fruit.getMatrixAt(i, matrix)
       position.setFromMatrixPosition(matrix)
       const buried = blobs.some((blob) => {
-        const geometry = blob.geometry as THREE.SphereGeometry
-        const radius = geometry.parameters.radius
-          * Math.max(blob.scale.x, blob.scale.y, blob.scale.z)
-        return position.distanceTo(blob.position) < radius * 0.92
+        const local = position.clone().sub(blob.position)
+          .applyQuaternion(blob.quaternion.clone().invert()).divide(blob.scale)
+        return local.length() < 0.92
       })
       expect(buried).toBe(false)
     }

@@ -126,7 +126,39 @@ function seedFromId(value: string): number {
  */
 export type FireShell = { y: number; radius: number; squash: number }
 
-const TREE_FIRE: FireShell = { y: 1.62, radius: 0.95, squash: 0.85 }
+// Canopy lobe center and radii in crown-local space.
+const CANOPY_FORMS = [
+  [[0, 0.14, 0, 1.08, 1.04, 1.02]],
+  [[0, 0.38, 0, 0.82, 1.39, 0.86]],
+  [
+    [-0.46, 0.09, 0.06, 0.92, 0.99, 0.92],
+    [0.48, 0.38, -0.16, 0.79, 0.86, 0.80],
+  ],
+  [
+    [-0.57, 0.09, 0.09, 0.77, 0.81, 0.79],
+    [0.50, 0.17, 0.25, 0.83, 0.88, 0.84],
+    [0.04, 0.63, -0.32, 0.80, 0.82, 0.78],
+  ],
+] as const
+
+function canopyGeometry(rng: RNG): THREE.BufferGeometry {
+  const shape = new THREE.SphereGeometry(1, 20, 16)
+  if (rng.chance(0.60)) {
+    const yaw = rng.range(0, Math.PI * 2)
+    const thumb = new THREE.Vector3(Math.cos(yaw), rng.range(0.2, 0.6), Math.sin(yaw)).normalize()
+    const positions = shape.attributes.position!
+    const vertex = new THREE.Vector3()
+    for (let i = 0; i < positions.count; i++) {
+      vertex.fromBufferAttribute(positions, i)
+      const center = vertex.dot(thumb)
+      const dent = THREE.MathUtils.smoothstep(center, 0.74, 0.99) * 0.23
+      const lip = Math.max(0, 1 - Math.abs(center - 0.75) / 0.11) ** 2 * 0.045
+      vertex.multiplyScalar(1 - dent + lip)
+      positions.setXYZ(i, vertex.x, vertex.y, vertex.z)
+    }
+  }
+  return wobble(shape, rng, 0.065)
+}
 
 /**
  * Where a fire's flames sit: one on the crest, the rest round the shoulders a
@@ -369,21 +401,17 @@ export class Tree {
     this.charring = new Charring([trunkMaterial])
 
     const leafColors = [PALETTE.leafA, PALETTE.grassDark, PALETTE.leafB]
-    const crownCount = rng.int(2, 3)
-    for (let i = 0; i < crownCount; i++) {
-      const radius = rng.range(0.7, 1)
+    const size = rng.range(0.86, 1.13)
+    let crownTop = 0
+    let crownRadius = 0
+    for (const [x, y, z, width, height, depth] of rng.pick(CANOPY_FORMS)) {
       const material = clayMaterial(rng.pick(leafColors))
-      const blob = new THREE.Mesh(
-        wobble(new THREE.SphereGeometry(radius, 14, 10), rng, 0.08),
-        material,
-      )
-      blob.position.set(
-        rng.range(-0.42, 0.42),
-        rng.range(-0.08, 0.42),
-        rng.range(-0.35, 0.35),
-      )
-      blob.scale.set(rng.range(0.9, 1.15), rng.range(0.8, 1.05), rng.range(0.9, 1.15))
-      blob.rotation.set(rng.range(-0.18, 0.18), rng.range(0, Math.PI * 2), rng.range(-0.18, 0.18))
+      const blob = new THREE.Mesh(canopyGeometry(rng), material)
+      blob.position.set(x * size, y * size, z * size)
+      blob.scale.set(width * size, height * size, depth * size)
+      blob.rotation.y = rng.range(-0.5, 0.5)
+      crownTop = Math.max(crownTop, (y + height) * size)
+      crownRadius = Math.max(crownRadius, (Math.hypot(x, z) + Math.max(width, depth)) * size)
       setShadow(blob, lowFx)
       this.charring.add(material)
       this.crown.add(blob)
@@ -392,7 +420,12 @@ export class Tree {
     this.crown.name = 'tree-crown'
     this.crown.rotation.y = rng.range(0, Math.PI * 2)
     this.group.add(this.crown)
-    this.fireVisual = new BurningVisual(seedFromId(id), TREE_FIRE, 0.3, 3, lowFx)
+    const fireShell = {
+      y: 1.45,
+      radius: crownRadius,
+      squash: crownTop / crownRadius,
+    }
+    this.fireVisual = new BurningVisual(seedFromId(id), fireShell, 0.3, 3, lowFx)
     this.group.add(this.fireVisual.group)
     this.shadow = addBlobShadow(this.group, 1.05, lowFx)
     this.syncAppearance()
@@ -521,12 +554,14 @@ export class Tree {
     const blobs = this.crown.children.filter(child => child instanceof THREE.Mesh) as THREE.Mesh[]
     this.fruitSlots = []
     const matrix = new THREE.Matrix4()
+    const inverse = new THREE.Quaternion()
+    const local = new THREE.Vector3()
+    const surfaceDistance = (blob: THREE.Mesh, direction: THREE.Vector3): number => {
+      inverse.copy(blob.quaternion).invert()
+      return 1 / local.copy(direction).applyQuaternion(inverse).divide(blob.scale).length()
+    }
 
     for (let i = 0; i < 4; i++) {
-      const blob = blobs[i % blobs.length]!
-      const sphere = blob.geometry as THREE.SphereGeometry
-      const radius = sphere.parameters.radius
-        * Math.max(blob.scale.x, blob.scale.y, blob.scale.z)
       // One fruit per quadrant. A free yaw let two fruit share a bearing, and
       // the burial-projection pass below then shoved both into the same pocket.
       const yaw = (i * Math.PI) / 2 + rng.range(-0.5, 0.5)
@@ -536,23 +571,28 @@ export class Tree {
         Math.sin(pitch),
         Math.cos(pitch) * Math.sin(yaw),
       )
-      const position = direction.multiplyScalar(radius * 1.08).add(blob.position)
+      let outer = Number.NEGATIVE_INFINITY
+      const position = new THREE.Vector3()
+      for (const blob of blobs) {
+        const radius = surfaceDistance(blob, direction)
+        const reach = blob.position.dot(direction) + radius
+        if (reach <= outer) continue
+        outer = reach
+        position.copy(blob.position).addScaledVector(direction, radius * 1.04)
+      }
 
       // Crowns overlap. Project through every blob so a fruit placed on one
       // surface cannot remain buried inside its neighbour.
       for (let pass = 0; pass < blobs.length * 2; pass++) {
         let moved = false
         for (const neighbour of blobs) {
-          const neighbourSphere = neighbour.geometry as THREE.SphereGeometry
-          const neighbourRadius = neighbourSphere.parameters.radius
-            * Math.max(neighbour.scale.x, neighbour.scale.y, neighbour.scale.z)
           const offset = position.clone().sub(neighbour.position)
           const length = offset.length()
-          if (length >= neighbourRadius * 1.04) continue
-          if (length <= Number.EPSILON) offset.set(1, -0.4, 0)
-          position.copy(neighbour.position).add(
-            offset.normalize().multiplyScalar(neighbourRadius * 1.04),
-          )
+          if (length <= Number.EPSILON) offset.copy(direction)
+          offset.normalize()
+          const radius = surfaceDistance(neighbour, offset) * 1.02
+          if (length >= radius) continue
+          position.copy(neighbour.position).addScaledVector(offset, radius)
           moved = true
         }
         if (!moved) break

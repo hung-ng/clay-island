@@ -39,7 +39,9 @@ export function grassColor(x: number, z: number): THREE.Color {
   const r = Math.hypot(x, z)
   const patch = (fbm2(x * 0.3, z * 0.3) + 1) / 2
   const fleck = fbm2(x * 1.1 + 40, z * 1.1 - 12, 2)
-  const c = GRASS_A.clone().lerp(GRASS_B, patch)
+  const meadow = fbm2(x * 0.11 + 16, z * 0.11 - 32, 2)
+  const deepPatch = THREE.MathUtils.smoothstep(meadow, -0.18, 0.25)
+  const c = GRASS_A.clone().lerp(GRASS_B, patch).lerp(GRASS_DEEP, deepPatch * 0.68)
   if (fleck > 0.12) c.lerp(GRASS_SUN, Math.min(1, (fleck - 0.12) * 2.2) * 0.55)
   if (fleck < -0.18) c.lerp(GRASS_DEEP, Math.min(1, (-0.18 - fleck) * 2.5) * 0.6)
   const rim = Math.min(1, Math.max(0, (r - (ISLAND_RADIUS - 3.5)) / 3.5))
