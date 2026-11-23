@@ -6,7 +6,7 @@ import { PALETTE } from '../ui/tokens'
 
 export type VillagerProloguePose = 'idle' | 'wake' | 'carry' | 'hammer' | 'place' | 'kneel'
 
-export const MODEL_SCALE = 0.75
+export const MODEL_SCALE = 0.94
 
 type PartTransform = {
   part: THREE.Object3D

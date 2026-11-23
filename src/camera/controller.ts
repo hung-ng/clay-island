@@ -49,6 +49,7 @@ export type CameraControllerOptions = {
   autoRotate: boolean
   reducedMotion: () => boolean
   controls?: CameraControlsPort
+  homePose?: () => CameraPose
   /** World-space ground height under a world-space point, for close framing. */
   groundHeight?: (x: number, z: number) => number
 }
@@ -77,6 +78,7 @@ export class CameraController {
   private readonly camera: THREE.PerspectiveCamera
   private readonly dom: HTMLElement
   private readonly reducedMotion: () => boolean
+  private readonly homePose: () => CameraPose
   private readonly groundHeight: ((x: number, z: number) => number) | null
   private readonly locks = new Set<CameraLockReason>()
   private readonly autoMotionSuppressions = new Set<CameraAutoMotionReason>()
@@ -94,6 +96,7 @@ export class CameraController {
     this.camera = options.camera
     this.dom = options.dom
     this.reducedMotion = options.reducedMotion
+    this.homePose = options.homePose ?? (() => CAMERA_HOME)
     this.groundHeight = options.groundHeight ?? null
     this.autoRotateEnabled = options.autoRotate
     this.controls = options.controls ?? new OrbitControls(options.camera, options.dom)
@@ -230,14 +233,14 @@ export class CameraController {
     if (this.reducedMotion()) {
       this.controls.autoRotate = false
       this.flushControlsMotion()
-      this.setPose(CAMERA_HOME)
+      this.setPose(this.homePose())
       return
     }
     this.controls.autoRotate = false
     this.tween = {
       kind: 'reset',
       start: this.pose(),
-      end: copyPose(CAMERA_HOME),
+      end: copyPose(this.homePose()),
       elapsed: 0,
       seconds: CAMERA_LIMITS.resetSeconds,
     }
@@ -354,7 +357,7 @@ export class CameraController {
 
   private applyPose(pose: CameraPose): void {
     this.camera.position.set(pose.position.x, pose.position.y, pose.position.z)
-    const target = clampCameraTarget(pose.target, this.targetLift)
+    const target = this.locks.has('prologue') ? pose.target : clampCameraTarget(pose.target, this.targetLift)
     this.controls.target.set(target.x, target.y, target.z)
     this.camera.lookAt(this.controls.target)
   }
@@ -367,6 +370,7 @@ export class CameraController {
   }
 
   private enforcePolicy(): void {
+    if (this.locks.has('prologue')) return
     const target = clampCameraTarget(this.controls.target, this.targetLift)
     // Authored shots (prologue, celebration intro) keep their exact framing.
     if (this.groundHeight && this.locks.size === 0) {

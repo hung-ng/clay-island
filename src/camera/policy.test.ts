@@ -7,6 +7,7 @@ import {
   CELEBRATION_TARGET_LIFT,
   celebrationActPose,
   clampCameraTarget,
+  islandFraming,
   maxPolarAngleAt,
   smooth01,
   surfaceTargetFloor,
@@ -25,7 +26,8 @@ describe('camera policy', () => {
   })
 
   it('raises the orbit target onto the ground only as the camera closes in', () => {
-    const home = Math.hypot(CAMERA_HOME.position.y, CAMERA_HOME.position.z)
+    const { x, y, z } = CAMERA_HOME.position
+    const home = Math.hypot(x, y, z)
     expect(surfaceTargetFloor(2, home)).toBe(0)
     expect(surfaceTargetFloor(2, 30)).toBe(0)
     expect(surfaceTargetFloor(2, 12)).toBeCloseTo(2.8)
@@ -37,16 +39,21 @@ describe('camera policy', () => {
     expect(surfaceTargetFloor(-3, 10)).toBe(0)
   })
 
-  it('keeps exact home and distance acceptance values', () => {
-    expect(CAMERA_HOME).toEqual({
-      position: { x: 0, y: 14, z: 34 },
-      target: { x: 0, y: 0, z: 0 },
-    })
+  it('keeps the orbit limits', () => {
     expect(CAMERA_LIMITS).toMatchObject({
       minDistance: 8,
       maxDistance: 55,
       targetRadius: 7.5,
     })
+  })
+
+  it('widens and backs up in portrait while centering over the tray', () => {
+    const desktop = islandFraming(1920, 1080, 64, 112)
+    const portrait = islandFraming(390, 844, 64, 140)
+    expect(desktop.home).toEqual(CAMERA_HOME)
+    expect(portrait.distanceScale).toBeGreaterThan(1)
+    expect(portrait.fov).toBeGreaterThan(desktop.fov)
+    expect(portrait.offsetY).toBeCloseTo(20.45)
   })
 
   it('smooths only inside the normalized interpolation interval', () => {

@@ -36,7 +36,6 @@ import { Nudge } from './powers/nudge'
 import { PowerManager } from './powers/power'
 import { Rain } from './powers/rain'
 import { Wind } from './powers/wind'
-import { PROLOGUE_CLOUD_DRIFT } from './prologue/choreography'
 import { PrologueDirector } from './prologue/prologue'
 import { createScene } from './scene'
 import { createJournalUI, type JournalUI } from './ui/journal'
@@ -79,6 +78,8 @@ const {
   draw,
   resizeEffects,
   lowFx,
+  frameIsland,
+  getFraming,
 } = sceneBundle
 const groundProbe = new THREE.Vector3()
 const cameraController = new CameraController({
@@ -86,6 +87,7 @@ const cameraController = new CameraController({
   dom: renderer.domElement,
   autoRotate: startup.autoRotate,
   reducedMotion,
+  homePose: () => getFraming().home,
   // Ignores the stage's slow bob so the target does not breathe with it.
   groundHeight: (x, z) => {
     groundProbe.set(x, 0, z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -stageRoot.rotation.y)
@@ -192,6 +194,7 @@ const tray = createTray(ui, {
     wind: powers.cooldown01('wind'),
   }),
 })
+frameIsland(tray.element)
 document.addEventListener('keydown', event => {
   if (!controlsAvailable() || event.defaultPrevented || event.isComposing
     || event.altKey || event.ctrlKey || event.metaKey) return
@@ -386,6 +389,7 @@ function createDirector(generation: number): PrologueDirector {
     lowFx: startup.lowFx,
     stageRoot,
     camera: cameraController,
+    getFraming,
     reducedMotion,
     onCue: cue => sfx.prologue(cue.kind),
     onFinished: () => {
@@ -546,6 +550,7 @@ const loop = new GameLoop(
 
     if (flow.phase === 'prologue' && handoff === null && !document.hidden) {
       director?.update(dt)
+      if (flow.phase === 'prologue' && director) titleUI.setWordmarkVisible(director.titleVisible)
     }
 
     const gameplayActive = simulatesGameplay(flow)
@@ -565,19 +570,17 @@ const loop = new GameLoop(
     }
 
     const ambientDt = frozenGameplay ? 0 : dt
-    const sweeping = !gameplayActive && flow.phase === 'prologue' && director !== null
-    const dayParams = gameplayActive
+    const coveringGameplay = flow.phase === 'replay-transition' && flow.destination === 'prologue'
+    const dayParams = gameplayActive || coveringGameplay
       ? dayClock.sample()
-      : (sweeping ? director!.dayParams() : canonicalDay)
-    applyDay(dayParams, ambientDt)
+      : director?.dayParams() ?? canonicalDay
+    applyDay(dayParams)
     if (gameplayActive) world.setNightLevel(dayParams.fireflyLevel)
     else director?.set.setNightLevel(dayParams.fireflyLevel)
     nightSky.setLevels(dayParams.starOpacity, dayParams.fireflyLevel)
     sfx.update(ambientDt, dayParams.fireflyLevel, gameplayActive ? world.ambientFireCount() : 0)
     nightSky.update(ambientDt, reducedMotion())
-    // Clouds drift at time-lapse speed through the prologue so its daylight
-    // stretches have visible motion rather than reading as a held frame.
-    updateSky(ambientDt, sweeping ? PROLOGUE_CLOUD_DRIFT : 1)
+    updateSky(ambientDt, director?.cloudDrift)
     quality.update(ambientDt, cameraController.distance(), reducedMotion())
     try {
       draw()

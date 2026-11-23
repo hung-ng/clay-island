@@ -10,6 +10,7 @@ import {
   TiltShiftEffect,
   VignetteEffect,
 } from 'postprocessing'
+import { islandFraming } from './camera/policy'
 import type { DayParams } from './core/dayClock'
 import { RNG } from './core/rng'
 import { clayMaterial } from './fx/clayMaterial'
@@ -108,9 +109,21 @@ export function createScene(options: SceneOptions) {
   stageRoot.name = 'island-stage'
   scene.add(stageRoot)
 
-  const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 200)
-  camera.position.set(0, 14, 34)
-  camera.lookAt(0, 0, 0)
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 200)
+  let framing = islandFraming(innerWidth, innerHeight, 0, 0)
+  let tray: HTMLElement | null = null
+  function frameIsland(controls: HTMLElement | null = tray): void {
+    tray = controls
+    const bottomInset = tray ? tray.offsetHeight + parseFloat(getComputedStyle(tray).bottom) + 8 : 0
+    // Reserve the top controls and the space immediately above the tray.
+    framing = islandFraming(innerWidth, innerHeight, 64, bottomInset)
+    camera.fov = framing.fov
+    camera.setViewOffset(innerWidth, innerHeight, 0, framing.offsetY, innerWidth, innerHeight)
+  }
+  frameIsland()
+  camera.position.copy(framing.home.position)
+  const homeTarget = framing.home.target
+  camera.lookAt(homeTarget.x, homeTarget.y, homeTarget.z)
 
   const cloudGroup = new THREE.Group()
   const cloudMaterial = clayMaterial(PALETTE.cloud, { flat: true })
@@ -248,11 +261,10 @@ export function createScene(options: SceneOptions) {
     stageRoot.position.y = reduced ? 0 : Math.sin(elapsed * 0.15) * 0.3
   }
 
-  let skyRedrawCooldown = 0
   let lastSkyHigh: string = PALETTE.skyHigh
   let lastSkyLow: string = PALETTE.skyLow
 
-  function applyDay(params: DayParams, dt: number): void {
+  function applyDay(params: DayParams): void {
     key.color.set(params.keyColor)
     key.intensity = params.keyIntensity
     // Reduced quality bypasses shadows; a moving sun buys nothing there.
@@ -262,10 +274,7 @@ export function createScene(options: SceneOptions) {
     fill.intensity = params.fillIntensity
     cloudMaterial.color.set(params.cloudTint)
 
-    skyRedrawCooldown -= dt
-    if (skyRedrawCooldown <= 0
-      && (params.skyHigh !== lastSkyHigh || params.skyLow !== lastSkyLow)) {
-      skyRedrawCooldown = 0.25
+    if (params.skyHigh !== lastSkyHigh || params.skyLow !== lastSkyLow) {
       lastSkyHigh = params.skyHigh
       lastSkyLow = params.skyLow
       sky.redraw(params.skyHigh, params.skyLow)
@@ -273,11 +282,13 @@ export function createScene(options: SceneOptions) {
   }
 
   addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight
-    camera.updateProjectionMatrix()
+    frameIsland()
     renderer.setSize(innerWidth, innerHeight)
     resizeEffects(innerWidth, innerHeight)
   })
 
-  return { scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resizeEffects, lowFx }
+  return {
+    scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resizeEffects, lowFx,
+    frameIsland, getFraming: () => framing,
+  }
 }

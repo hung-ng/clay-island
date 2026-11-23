@@ -2,8 +2,39 @@ export type Vec3 = { x: number; y: number; z: number }
 export type CameraPose = { position: Vec3; target: Vec3 }
 
 export const CAMERA_HOME: CameraPose = {
-  position: { x: 0, y: 14, z: 34 },
+  position: { x: 27.4, y: 7.4, z: 12.7 },
   target: { x: 0, y: 0, z: 0 },
+}
+
+export const CAMERA_HOME_FOV = 33
+
+export type IslandFraming = {
+  home: CameraPose
+  distanceScale: number
+  fov: number
+  offsetY: number
+}
+
+export function islandFraming(
+  width: number, height: number, topInset: number, bottomInset: number,
+): IslandFraming {
+  const aspect = width / height
+  const safeHeight = Math.max(height / 2, height - topInset - bottomInset)
+  const safeScale = Math.max(1, 0.84 * height / safeHeight)
+  const vertical = Math.tan(CAMERA_HOME_FOV * Math.PI / 360) * safeScale
+  // Keep the walkable meadow in shot, including the near edge of the target area.
+  const needed = Math.max(vertical, 0.49 / aspect)
+  const { x, y, z } = CAMERA_HOME.position
+  const maxScale = CAMERA_LIMITS.maxDistance / Math.hypot(x, y, z)
+  const distanceScale = Math.min(maxScale, Math.max(1, needed / Math.tan(41 * Math.PI / 180)))
+  const lens = needed / distanceScale
+  return {
+    home: { position: { x: x * distanceScale, y: y * distanceScale, z: z * distanceScale }, target: CAMERA_HOME.target },
+    distanceScale,
+    fov: Math.atan(lens) * 360 / Math.PI,
+    // The campfire is above the orbit pivot. Keep it just above the safe area's midpoint.
+    offsetY: (bottomInset - topInset) / 2 - Math.min(1, aspect) * 0.045 * height,
+  }
 }
 
 export const CAMERA_LIMITS = {

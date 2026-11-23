@@ -45,8 +45,6 @@ body {
   pointer-events: auto;
 }
 
-/* The title is a small wordmark of pressed clay letters over the live island.
-   Nothing covers the scene. */
 #title-layer {
   position: fixed;
   inset: 0;
@@ -77,27 +75,14 @@ body {
   align-items: center;
   justify-content: space-between;
   box-sizing: border-box;
-  padding: max(34px, 6vh) 24px max(30px, 6.5vh);
+  padding: max(34px, 8vh) 24px 0;
   pointer-events: none;
-  transition: transform 420ms cubic-bezier(0.3, 0.7, 0.3, 1), opacity 320ms ease;
-}
-
-#title-plaque > * {
-  pointer-events: auto;
-}
-
-#title-plaque[hidden] {
-  display: none;
-}
-
-#title-layer[data-mode='prologue'] #title-plaque {
   opacity: 0;
-  transform: translateY(-4vh);
-  pointer-events: none;
+  transition: opacity 320ms ease;
 }
 
-#title-layer[data-mode='prologue'] #title-plaque > * {
-  pointer-events: none;
+#title-plaque[data-wordmark-visible] {
+  opacity: 1;
 }
 
 #title-heading {
@@ -107,7 +92,7 @@ body {
   gap: 0 0.32em;
   margin: 0;
   font-family: ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif;
-  font-size: clamp(40px, 5.6vw, 72px);
+  font-size: clamp(40px, 6vw, 104px);
   font-weight: 900;
   letter-spacing: 0.01em;
   line-height: 1;
@@ -132,46 +117,31 @@ body {
     0 4px 0 color-mix(in srgb, var(--clay) 68%, var(--ink)),
     0 5px 0 color-mix(in srgb, var(--clay) 62%, var(--ink)),
     0 10px 14px color-mix(in srgb, var(--ink) 30%, transparent);
-  animation: title-letter-drop 620ms cubic-bezier(0.25, 1.4, 0.45, 1) both;
-  animation-delay: calc(120ms + var(--i) * 55ms);
 }
 
 .title-letter[data-clay='1'] { --clay: var(--yellow); }
 .title-letter[data-clay='2'] { --clay: var(--water); }
 .title-letter[data-clay='3'] { --clay: var(--leaf); }
 
-@keyframes title-letter-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-26px) rotate(calc(var(--tilt) * -1.5)) scale(0.8, 1.15);
-  }
-  60% {
-    opacity: 1;
-    transform: translateY(calc(var(--lift) + 3px)) rotate(var(--tilt)) scale(1.08, 0.9);
-  }
-  to {
-    transform: translateY(var(--lift)) rotate(var(--tilt));
-  }
-}
-
-#intro-skip {
+#intro-play {
   position: fixed;
-  top: max(18px, env(safe-area-inset-top));
-  right: max(20px, env(safe-area-inset-right));
-  padding: 8px 4px 6px;
-  border: 0;
-  border-bottom: 2px solid color-mix(in srgb, var(--ink-soft) 52%, transparent);
-  background: color-mix(in srgb, var(--paper) 74%, transparent);
+  left: 50%;
+  bottom: max(30px, 6vh, env(safe-area-inset-bottom));
+  min-height: 48px;
+  padding: 11px 28px;
+  transform: translateX(-50%);
+  border: 2px solid var(--ink-soft);
+  border-radius: 15px 12px 14px 10px / 11px 14px 11px 15px;
+  background: var(--paper);
+  box-shadow: inset 2px 2px 0 var(--cloud), inset -3px -3px 0 var(--skin), 0 4px 0 var(--ink-soft);
   color: var(--ink);
   cursor: pointer;
-  font: 700 12px/1 var(--ui-font);
-  letter-spacing: var(--ui-track);
+  font: 750 16px/1 var(--ui-font);
   pointer-events: auto;
-  text-transform: uppercase;
 }
 
-#intro-skip:hover {
-  border-bottom-color: var(--terracotta);
+#intro-play:hover {
+  background: color-mix(in srgb, var(--cloud) 26%, var(--paper));
 }
 
 #tray {
@@ -1636,14 +1606,6 @@ body {
   transform: none;
 }
 
-:root[data-reduced-motion='true'] #title-plaque {
-  transform: none;
-}
-
-:root[data-reduced-motion='true'] .title-letter {
-  animation: none;
-}
-
 @media (max-width: 680px) {
   #tray {
     bottom: 10px;
@@ -1728,16 +1690,15 @@ body {
 
 @media (max-width: 560px) {
   #title-plaque {
-    padding: max(28px, 7vh) 18px max(26px, 8vh);
+    padding: max(28px, 22vh) 18px 0;
   }
 
   #title-heading {
     font-size: clamp(38px, 12vw, 56px);
   }
 
-  #intro-skip {
-    top: max(12px, env(safe-area-inset-top));
-    right: max(14px, env(safe-area-inset-right));
+  #intro-play {
+    bottom: max(30px, 10vh, env(safe-area-inset-bottom));
   }
 
   #photo-preview-layer {

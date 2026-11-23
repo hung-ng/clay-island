@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { CAMERA_HOME } from '../camera/policy'
+import { CAMERA_HOME, islandFraming } from '../camera/policy'
 import { GOLDEN_T, sampleAt } from '../core/dayClock'
 import { createInitialWorldBlueprint } from '../world/blueprint'
 import {
+  CAMPFIRE_BEATS,
+  CAMPFIRE_IGNITE,
   crossedPrologueCues,
   HUT_BEATS,
   PROLOGUE_CUES,
   PROLOGUE_DURATION,
+  TITLE_HOLD,
   TREE_CHOPS,
   prologueDayParams,
   prologueStateAt,
@@ -15,22 +18,17 @@ import {
 describe('prologue choreography', () => {
   const blueprint = createInitialWorldBlueprint(7)
 
-  it('uses the approved causal seventeen-second beats', () => {
-    expect(PROLOGUE_DURATION).toBe(17)
-    expect(HUT_BEATS).toEqual([
-      [4.4, 7.6, 10.8],
-      [4.8, 8, 11.2],
-      [5.2, 8.4, 11.6],
-    ])
-    expect(prologueStateAt(0, blueprint).treeGrowth).toBe(0)
-    expect(prologueStateAt(PROLOGUE_DURATION, blueprint).treeGrowth).toBe(1)
-    expect(prologueStateAt(0, blueprint).hutStages[0]).toBe(0)
-    expect(prologueStateAt(17, blueprint).hutStages).toEqual([1, 1, 1])
-    // The fire is laid and lit during the first night, then burns for the rest.
-    expect(prologueStateAt(1.2, blueprint).campfireProgress).toBe(0)
-    expect(prologueStateAt(2.7, blueprint).campfireProgress).toBe(1)
-    expect(prologueStateAt(2.7, blueprint).ignited).toBe(true)
-    expect(prologueStateAt(PROLOGUE_DURATION, blueprint).ignited).toBe(true)
+  it('lays the fire before lighting it and settles on a complete village in twelve seconds', () => {
+    expect(PROLOGUE_DURATION).toBe(12)
+    expect(prologueStateAt(0, blueprint).treeGrowth).toBeGreaterThan(0)
+    expect(prologueStateAt(0, blueprint).hutStages).toEqual([0, 0, 0])
+    expect(prologueStateAt(CAMPFIRE_BEATS[0] - 0.1, blueprint).campfireProgress).toBe(0)
+    expect(prologueStateAt(CAMPFIRE_IGNITE - 0.1, blueprint).campfireProgress).toBeCloseTo(0.99)
+    expect(prologueStateAt(CAMPFIRE_IGNITE, blueprint).ignited).toBe(true)
+    const final = prologueStateAt(PROLOGUE_DURATION, blueprint)
+    expect(final.hutStages).toEqual([1, 1, 1])
+    expect(final.treeGrowth).toBe(1)
+    expect(final.ignited).toBe(true)
   })
 
   it('grows huts continuously rather than snapping between stages', () => {
@@ -51,11 +49,11 @@ describe('prologue choreography', () => {
     expect(mid[0]).not.toBeCloseTo(mid[2], 2)
   })
 
-  it('never parks a villager during the build stretch', () => {
+  it('keeps each villager moving through the first hauling stretch', () => {
     for (let actor = 0; actor < 6; actor++) {
       const positions = Array.from(
-        { length: 48 },
-        (_, index) => prologueStateAt(3 + index * 0.25, blueprint).actorStates[actor]!.position,
+        { length: 11 },
+        (_, index) => prologueStateAt(2.5 + index * 0.25, blueprint).actorStates[actor]!.position,
       )
 
       let longestStill = 0
@@ -73,20 +71,22 @@ describe('prologue choreography', () => {
   })
 
   it('keeps each construction beat visibly causal', () => {
-    const hutBeats = [
-      [4.4, 0, 0], [4.8, 1, 2], [5.2, 2, 4],
-      [7.6, 0, 1], [8, 1, 3], [8.4, 2, 5],
-      [10.8, 0, 0], [11.2, 1, 2], [11.6, 2, 4],
-    ] as const
-    for (const [at, hutIndex, actor] of hutBeats) {
-      const state = prologueStateAt(at, blueprint)
-      expect(state.hutStages[hutIndex]).toBeGreaterThan(0)
-      expect(state.actorStates[actor].pose).toBe('hammer')
-    }
+    HUT_BEATS.forEach((beats, hut) => {
+      beats.forEach((at, index) => {
+        const state = prologueStateAt(at, blueprint)
+        expect(state.hutStages[hut]).toBeGreaterThan(0)
+        expect(state.actorStates[hut * 2 + index % 2]!.pose).toBe('hammer')
+      })
+    })
 
-    for (const [at, actor] of [[1.3, 4], [1.8, 5], [2.3, 4]] as const) {
-      expect(prologueStateAt(at, blueprint).actorStates[actor].pose).toBe('place')
-    }
+    CAMPFIRE_BEATS.forEach((at, index) => {
+      const actor = prologueStateAt(at, blueprint).actorStates[4 + index % 2]!
+      expect(actor.pose).toBe('place')
+      expect(Math.hypot(actor.position.x, actor.position.z)).toBeLessThan(1.4)
+    })
+    const kindler = prologueStateAt(CAMPFIRE_IGNITE, blueprint).actorStates[5]!
+    expect(kindler.pose).toBe('kneel')
+    expect(Math.hypot(kindler.position.x, kindler.position.z)).toBeLessThan(1.4)
 
     for (const actor of [4, 5]) {
       const carries = Array.from(
@@ -98,60 +98,46 @@ describe('prologue choreography', () => {
     }
   })
 
-  it('orbits continuously at constant height, radius, and target', () => {
-    const samples = [0, 4.25, 8.5, 12.75, 17]
-      .map(elapsed => prologueStateAt(elapsed, blueprint).camera)
-
-    for (const pose of samples) {
-      expect(pose.position.y).toBe(14)
-      expect(Math.hypot(pose.position.x, pose.position.z)).toBeCloseTo(34)
-      expect(pose.target).toEqual({ x: 0, y: 0, z: 0 })
-    }
-
-    const angles = samples.map(pose => Math.atan2(pose.position.x, pose.position.z))
-    const unwrapped = angles.map(angle => angle < 0 ? angle + Math.PI * 2 : angle)
-    expect(unwrapped[0]).toBeCloseTo(Math.PI)
-    for (let index = 1; index < unwrapped.length; index++) {
-      expect(unwrapped[index]!).toBeLessThan(unwrapped[index - 1]!)
-    }
-    expect(unwrapped.at(-1)).toBeCloseTo(0)
-    expect(samples.at(-1)).toEqual(CAMERA_HOME)
+  it('holds the wide title and pushes in through construction to the fire', () => {
+    const shot = (elapsed: number) => prologueStateAt(elapsed, blueprint).camera
+    const distance = ({ position, target }: ReturnType<typeof shot>) => Math.hypot(
+      position.x - target.x, position.y - target.y, position.z - target.z,
+    )
+    expect(shot(0)).toEqual(shot(TITLE_HOLD))
+    expect(distance(shot(0))).toBeGreaterThan(distance(shot(3.5)))
+    expect(distance(shot(3.5))).toBeGreaterThan(distance(shot(CAMPFIRE_IGNITE)))
+    expect(shot(CAMPFIRE_IGNITE)).toEqual(shot(7.55))
+    expect(distance(shot(CAMPFIRE_IGNITE))).toBeLessThan(distance(shot(PROLOGUE_DURATION)))
   })
 
-  it('ends on the exact camera home pose and blueprint frame', () => {
-    const final = prologueStateAt(17, blueprint)
-    expect(final.camera).toEqual(CAMERA_HOME)
+  it('lands on the same viewport-dependent home pose as Reset Camera', () => {
+    const phone = islandFraming(390, 844, 64, 140)
+    const final = prologueStateAt(PROLOGUE_DURATION, blueprint, false, phone)
+    expect(final.camera).toEqual(phone.home)
     expect(final.frame).toBe(blueprint.handoffFrame)
     expect(final.finished).toBe(true)
+    const before = prologueStateAt(PROLOGUE_DURATION - 0.01, blueprint, false, phone)
+    expect(before.camera.position.z).toBeCloseTo(final.camera.position.z, 2)
+    expect(prologueStateAt(PROLOGUE_DURATION, blueprint).camera).toEqual(CAMERA_HOME)
   })
 
   it('uses stable home framing under reduced motion', () => {
-    expect(prologueStateAt(0, blueprint, true).camera).toEqual(CAMERA_HOME)
-    expect(prologueStateAt(8.5, blueprint, true).camera).toEqual(CAMERA_HOME)
-    expect(prologueStateAt(17, blueprint, true).camera).toEqual(CAMERA_HOME)
+    const phone = islandFraming(390, 844, 64, 140)
+    for (const at of [0, CAMPFIRE_IGNITE, PROLOGUE_DURATION]) {
+      expect(prologueStateAt(at, blueprint, true, phone).camera).toEqual(phone.home)
+    }
   })
 
-  it('sweeps three day-night cycles and lands on the golden handoff phase', () => {
-    // The sweep opens on the golden phase the title already holds, so the first
-    // transition the viewer sees is that evening's sunset.
-    expect(prologueDayParams(0).kind).toBe('dusk')
-    expect(prologueDayParams(PROLOGUE_DURATION).t).toBeCloseTo(GOLDEN_T, 5)
-
-    const kinds = Array.from(
-      { length: 171 },
-      (_, index) => prologueDayParams(index / 10).kind,
-    )
-    let nightRuns = 0
-    kinds.forEach((kind, index) => {
-      if (kind === 'night' && kinds[index - 1] !== 'night') nightRuns++
-    })
-    expect(nightRuns).toBe(3)
+  it('holds one night around ignition, then finishes after sunrise', () => {
+    expect(prologueDayParams(TITLE_HOLD).t).toBe(GOLDEN_T)
+    expect(prologueDayParams(CAMPFIRE_IGNITE - 0.25).kind).toBe('night')
+    expect(prologueDayParams(CAMPFIRE_IGNITE + 0.6).kind).toBe('night')
+    expect(prologueDayParams(8.7).kind).toBe('dawn')
+    expect(prologueDayParams(10).kind).toBe('day')
+    expect(prologueDayParams(11.6).t).toBe(GOLDEN_T)
   })
 
   it('opens and closes on the canonical golden look with no visible cut', () => {
-    // The title holds the canonical golden sample and only advances the preview
-    // orbit, so any phase mismatch at t=0 snaps the sky in a single frame. The
-    // sweep therefore has to both start and end exactly where the title sits.
     const canonical = sampleAt(GOLDEN_T)
     for (const at of [0, PROLOGUE_DURATION]) {
       const edge = prologueDayParams(at)
@@ -162,9 +148,7 @@ describe('prologue choreography', () => {
       expect(edge.fireflyLevel).toBeCloseTo(canonical.fireflyLevel, 9)
     }
 
-    // The opening must ease away from the title look rather than cut to it. Any
-    // large single-frame jump is the flash this test exists to catch.
-    const early = Array.from({ length: 61 }, (_, index) => prologueDayParams(index / 60))
+    const early = Array.from({ length: 61 }, (_, index) => prologueDayParams(TITLE_HOLD + index / 60))
     expect(early[0]!.starOpacity).toBe(0)
     for (let index = 1; index < early.length; index++) {
       expect(early[index]!.starOpacity - early[index - 1]!.starOpacity).toBeLessThan(0.12)
@@ -208,56 +192,18 @@ describe('prologue choreography', () => {
     }
   })
 
-  it('varies each cycle so the sweep reads as a progression, not a loop', () => {
-    const step = PROLOGUE_DURATION / 3400
-    const runs: { kind: string; seconds: number }[] = []
-    for (let index = 0; index <= 3400; index++) {
-      const kind = prologueDayParams(index * step).kind
-      const last = runs.at(-1)
-      if (last?.kind === kind) last.seconds += step
-      else runs.push({ kind, seconds: step })
-    }
-
-    const nights = runs.filter(run => run.kind === 'night').map(run => run.seconds)
-    expect(nights).toHaveLength(3)
-    // Identical cycles read as a pulsing loop; the lengths must actually differ.
-    expect(Math.max(...nights) - Math.min(...nights)).toBeGreaterThan(0.3)
-  })
-
-  it('dwells on night and twilight instead of racing through them', () => {
-    const step = PROLOGUE_DURATION / 1700
-    const held: Record<string, number> = { dawn: 0, day: 0, dusk: 0, night: 0 }
-    for (let index = 0; index <= 1700; index++) {
-      held[prologueDayParams(index * step).kind]! += step
-    }
-
-    // A linear sweep leaves ~4.3s of night and ~1.2s of dawn, so nights and
-    // sunrises read as a flicker. The shaped sweep trades the flat midday
-    // plateau away for the parts of the sky that actually change.
-    expect(held.night!).toBeGreaterThan(4.5)
-    expect(held.dawn!).toBeGreaterThan(3)
-    expect(held.dusk! + held.night! + held.dawn!).toBeGreaterThan(PROLOGUE_DURATION / 2)
-    expect(held.day!).toBeLessThan(PROLOGUE_DURATION / 2)
-
-    // The shaping must not disturb the canonical handoff.
-    const final = prologueDayParams(PROLOGUE_DURATION)
-    expect(final.t).toBeCloseTo(GOLDEN_T, 5)
-    expect(final.starOpacity).toBeCloseTo(0, 5)
-  })
-
   it('holds a single daylight sample under reduced motion', () => {
-    const samples = [0, 4, 8.5, 13, 17].map(
+    const samples = [0, 4, CAMPFIRE_IGNITE, 10, PROLOGUE_DURATION].map(
       elapsed => prologueDayParams(elapsed, true),
     )
     for (const sample of samples) expect(sample.t).toBe(GOLDEN_T)
   })
 
   it('emits every crossed cue once, including across a frame hitch', () => {
-    // The window spans two rounds of hammering and the second tree felling.
-    expect(crossedPrologueCues(4.3, 8.5).map(cue => cue.kind)).toEqual([
-      'hammer', 'hammer', 'hammer', 'chop', 'hammer', 'hammer', 'hammer',
+    expect(crossedPrologueCues(5.15, 7.2).map(cue => cue.kind)).toEqual([
+      'hammer', 'place', 'hammer', 'place', 'place', 'ignite',
     ])
-    expect(crossedPrologueCues(0, 17)).toEqual(PROLOGUE_CUES)
+    expect(crossedPrologueCues(0, PROLOGUE_DURATION)).toEqual(PROLOGUE_CUES)
     expect(crossedPrologueCues(5, 5)).toEqual([])
   })
 })

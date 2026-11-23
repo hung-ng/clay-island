@@ -1237,12 +1237,18 @@ export class Campfire {
 
   buildTick(amount: number): void {
     if (amount <= 0 || (this.state !== 'site' && this.state !== 'building')) return
-    this.state = 'building'
-    this.progress = Math.min(1, this.progress + amount)
+    this.setConstructionProgress(this.progress + amount)
+  }
+
+  setConstructionProgress(value: number): void {
+    const progress = THREE.MathUtils.clamp(value, 0, 1)
+    if (progress === this.progress) return
+    this.progress = progress
+    this.state = progress === 0 ? 'site' : progress === 1 ? 'lit' : 'building'
     this.burning = false
     this.burnt = false
     this.burnTime = 0
-    if (this.progress >= 1) this.state = 'lit'
+    this.lastQt = Number.NEGATIVE_INFINITY
     this.syncAppearance()
   }
 

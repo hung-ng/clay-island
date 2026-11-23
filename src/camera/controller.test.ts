@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { CAMERA_HOME } from './policy'
+import { CAMERA_HOME, islandFraming } from './policy'
 import { CameraController, type CameraControlsPort } from './controller'
 
 function fakeControls(): CameraControlsPort & { emit(type: 'start' | 'end'): void } {
@@ -118,7 +118,7 @@ describe('CameraController', () => {
     controls.target.set(3, 0, 4)
     subject.reset()
     subject.update(0.7)
-    expect(camera.position.toArray()).toEqual([0, 14, 34])
+    expect(subject.pose()).toEqual(CAMERA_HOME)
     expect(controls.target.toArray()).toEqual([0, 0, 0])
 
     camera.position.set(4, 9, 20)
@@ -126,6 +126,21 @@ describe('CameraController', () => {
     controls.emit('start')
     subject.update(0.7)
     expect(camera.position.toArray()).toEqual([4, 9, 20])
+  })
+
+  it('uses the current viewport framing when resetting', () => {
+    const phone = islandFraming(390, 844, 64, 140)
+    const subject = new CameraController({
+      camera: new THREE.PerspectiveCamera(),
+      dom: new EventTarget() as HTMLElement,
+      autoRotate: false,
+      reducedMotion: () => false,
+      controls: fakeControls(),
+      homePose: () => phone.home,
+    })
+    subject.reset()
+    subject.update(0.7)
+    expect(subject.pose()).toEqual(phone.home)
   })
 
   it('applies the exact reset pose after controls damping has updated', () => {
@@ -142,7 +157,7 @@ describe('CameraController', () => {
     camera.position.set(4, 9, 20)
     subject.reset()
     subject.update(0.7)
-    expect(camera.position.toArray()).toEqual([0, 14, 34])
+    expect(subject.pose()).toEqual(CAMERA_HOME)
     expect(controls.target.toArray()).toEqual([0, 0, 0])
   })
 
@@ -158,7 +173,7 @@ describe('CameraController', () => {
     })
     camera.position.set(1, 2, 3)
     subject.reset()
-    expect(camera.position.toArray()).toEqual([0, 14, 34])
+    expect(subject.pose()).toEqual(CAMERA_HOME)
     subject.update(20)
     expect(controls.autoRotate).toBe(false)
   })
@@ -179,7 +194,7 @@ describe('CameraController', () => {
     subject.update(0.2)
     reduced = true
     subject.update(0.01)
-    expect(camera.position.toArray()).toEqual([0, 14, 34])
+    expect(subject.pose()).toEqual(CAMERA_HOME)
     expect(controls.autoRotate).toBe(false)
   })
 

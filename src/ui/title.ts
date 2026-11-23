@@ -2,6 +2,7 @@ import { createModalBackground } from './modal'
 
 export type TitleUI = {
   showPrologue(): void
+  setWordmarkVisible(visible: boolean): void
   showCover(onCovered: () => void): void
   hide(): void
 }
@@ -36,7 +37,6 @@ export function createTitleUI(
       const letter = document.createElement('span')
       letter.className = 'title-letter'
       letter.textContent = char
-      letter.style.setProperty('--i', String(letterIndex))
       letter.style.setProperty('--tilt', `${TITLE_TILTS[letterIndex % TITLE_TILTS.length]}deg`)
       letter.style.setProperty('--lift', `${TITLE_LIFTS[letterIndex % TITLE_LIFTS.length]}px`)
       letter.dataset.clay = String(letterIndex % 4)
@@ -46,19 +46,17 @@ export function createTitleUI(
     heading.append(group)
   }
 
-  const skip = document.createElement('button')
-  skip.id = 'intro-skip'
-  skip.type = 'button'
-  skip.textContent = 'Skip intro'
-  skip.hidden = true
-  skip.tabIndex = -1
+  const play = document.createElement('button')
+  play.id = 'intro-play'
+  play.type = 'button'
+  play.textContent = 'Play now'
+  play.hidden = true
 
   plaque.append(heading)
-  layer.append(plaque, skip)
+  layer.append(plaque, play)
   ui.appendChild(layer)
 
   let coverTimer = 0
-  let plaqueTimer = 0
   const setBackgroundInert = createModalBackground(ui, layer)
 
   const clearCoverTimer = (): void => {
@@ -66,43 +64,35 @@ export function createTitleUI(
     coverTimer = 0
   }
 
-  const clearPlaqueTimer = (): void => {
-    window.clearTimeout(plaqueTimer)
-    plaqueTimer = 0
-  }
-
   const setMode = (mode: 'prologue' | 'cover' | 'hidden'): void => {
     clearCoverTimer()
-    clearPlaqueTimer()
     layer.dataset.mode = mode
     layer.setAttribute('aria-hidden', String(mode === 'hidden'))
     setBackgroundInert(mode !== 'hidden')
   }
 
-  const onSkip = (): void => { handlers.onSkip() }
-  skip.addEventListener('click', onSkip)
+  play.addEventListener('click', () => handlers.onSkip())
+
+  function setWordmarkVisible(visible: boolean): void {
+    if (plaque.hasAttribute('data-wordmark-visible') === visible) return
+    plaque.toggleAttribute('data-wordmark-visible', visible)
+    if (visible) plaque.removeAttribute('aria-hidden')
+    else plaque.setAttribute('aria-hidden', 'true')
+  }
 
   const api: TitleUI = {
     showPrologue() {
       setMode('prologue')
-      plaque.hidden = false
-      plaque.setAttribute('aria-hidden', 'true')
-      skip.hidden = false
-      skip.tabIndex = 0
-      const hidePlaque = (): void => {
-        plaqueTimer = 0
-        if (layer.dataset.mode === 'prologue') plaque.hidden = true
-      }
-      if (handlers.reducedMotion()) hidePlaque()
-      else plaqueTimer = window.setTimeout(hidePlaque, 240)
+      setWordmarkVisible(true)
+      play.hidden = false
     },
+
+    setWordmarkVisible,
 
     showCover(onCovered) {
       setMode('cover')
-      plaque.hidden = false
-      plaque.removeAttribute('aria-hidden')
-      skip.hidden = true
-      skip.tabIndex = -1
+      setWordmarkVisible(true)
+      play.hidden = true
       coverTimer = window.setTimeout(() => {
         coverTimer = 0
         if (layer.dataset.mode === 'cover') onCovered()
@@ -111,8 +101,7 @@ export function createTitleUI(
 
     hide() {
       setMode('hidden')
-      skip.hidden = true
-      skip.tabIndex = -1
+      play.hidden = true
     },
   }
 

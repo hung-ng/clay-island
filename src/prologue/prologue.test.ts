@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { CAMERA_HOME, type CameraPose } from '../camera/policy'
 import { createInitialWorldBlueprint } from '../world/blueprint'
 import { buildInitialWorld } from '../world/initial'
-import { HUT_BEATS, PROLOGUE_CUES, PROLOGUE_DURATION, prologueStateAt } from './choreography'
+import { CAMPFIRE_IGNITE, HUT_BEATS, PROLOGUE_CUES, PROLOGUE_DURATION, prologueStateAt } from './choreography'
 import {
   gameplayHandoffRecords,
   PrologueDirector,
@@ -140,15 +140,16 @@ describe('PrologueSet', () => {
 
     set.apply(prologueStateAt(0, blueprint))
     expect(piles.map(pile => pile.visible)).toEqual(Array(12).fill(true))
-    // By 7.3s the huts are one stage in and the fire, built during the first
-    // night, has already consumed all three of its logs.
-    set.apply(prologueStateAt(7.3, blueprint))
-    expect(piles.map(pile => pile.visible)).toEqual([
-      false, true, true,
-      false, true, true,
-      false, true, true,
-      false, false, false,
-    ])
+    set.apply(prologueStateAt(4.8, blueprint))
+    expect(piles.slice(0, 9).filter(pile => !pile.visible).length).toBeGreaterThan(0)
+    expect(piles.slice(9).every(pile => pile.visible)).toBe(true)
+    set.apply(prologueStateAt(CAMPFIRE_IGNITE, blueprint))
+    expect(piles.slice(9).every(pile => !pile.visible)).toBe(true)
+    expect(set.campfire.lit).toBe(true)
+    set.apply(prologueStateAt(0, blueprint))
+    expect(set.campfire.state).toBe('site')
+    expect(set.campfire.progress).toBe(0)
+    expect(piles.every(pile => pile.visible)).toBe(true)
     set.apply(prologueStateAt(PROLOGUE_DURATION, blueprint))
     expect(piles.every(pile => !pile.visible)).toBe(true)
 

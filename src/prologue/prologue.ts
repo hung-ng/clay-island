@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { CameraController } from '../camera/controller'
-import { CAMERA_HOME } from '../camera/policy'
+import { CAMERA_HOME, smooth01, type IslandFraming } from '../camera/policy'
 import { GOLDEN_T, sampleAt, type DayParams } from '../core/dayClock'
 import { RNG } from '../core/rng'
 import { clayMaterial } from '../fx/clayMaterial'
@@ -13,7 +13,9 @@ import { PrologueActor } from './actor'
 import {
   crossedPrologueCues,
   HUT_BEATS,
+  PROLOGUE_CLOUD_DRIFT,
   PROLOGUE_DURATION,
+  TITLE_HOLD,
   prologueStateAt,
   type PrologueCue,
   type PrologueState,
@@ -179,8 +181,6 @@ export class PrologueSet {
   private readonly materialPiles: THREE.Object3D[] = []
   private readonly blueprint: InitialWorldBlueprint
   private readonly reducedMotionActive: () => boolean
-  private appliedCampfireProgress = 0
-  private appliedCampfireElapsed = 0
   private disposed = false
 
   constructor(
@@ -343,31 +343,16 @@ export class PrologueSet {
   }
 
   private applyCampfire(state: PrologueState): void {
-    const delta = Math.max(0, state.campfireProgress - this.appliedCampfireProgress)
-    if (delta > 0) {
-      this.campfire.buildTick(delta)
-      this.appliedCampfireProgress = state.campfireProgress
-    }
+    this.campfire.setConstructionProgress(state.campfireProgress)
     // Gameplay drives the flame from the shared quantized clock, which never
     // runs during the prologue; without this the fire lights and then sits
     // frozen. The 12fps prologue frame counter is the same cadence.
-    this.campfire.update(
-      Math.max(0, state.elapsed - this.appliedCampfireElapsed),
-      state.frame / 12,
-    )
-    this.appliedCampfireElapsed = state.elapsed
+    this.campfire.update(0, state.frame / 12)
     if (!state.reducedMotion || state.campfireProgress <= 0) {
       setPresentationOpacity(this.campfire.group, 1)
       return
     }
-    const beat = state.campfireProgress >= 1
-      ? 15.4
-      : state.campfireProgress >= 0.99
-        ? 15
-        : state.campfireProgress >= 0.66
-          ? 14.2
-          : 13.4
-    setPresentationOpacity(this.campfire.group, revealAmount(state.elapsed, beat))
+    setPresentationOpacity(this.campfire.group, revealAmount(state.elapsed, state.campfireBeat))
   }
 
   private applyMaterialPiles(state: PrologueState): void {
@@ -451,6 +436,7 @@ export type PrologueDirectorOptions = {
   lowFx: boolean
   stageRoot: THREE.Group
   camera: CameraController
+  getFraming?: () => Pick<IslandFraming, 'home' | 'distanceScale'>
   reducedMotion: () => boolean
   onCue(cue: PrologueCue): void
   onFinished(): void
@@ -473,7 +459,7 @@ export class PrologueDirector {
     )
     options.stageRoot.add(this.set.group)
     options.camera.lock('prologue')
-    const initial = prologueStateAt(0, options.blueprint, options.reducedMotion())
+    const initial = prologueStateAt(0, options.blueprint, options.reducedMotion(), options.getFraming?.())
     this.currentDay = initial.day
     this.set.apply(initial)
     options.camera.setPose(initial.camera)
@@ -487,6 +473,7 @@ export class PrologueDirector {
       this.elapsed,
       this.options.blueprint,
       this.options.reducedMotion(),
+      this.options.getFraming?.(),
     )
     this.currentDay = state.day
     this.set.apply(state)
@@ -504,6 +491,13 @@ export class PrologueDirector {
     return this.currentDay
   }
 
+  get titleVisible(): boolean { return !this.finished && this.elapsed <= TITLE_HOLD }
+
+  get cloudDrift(): number {
+    const fade = Math.min(this.elapsed, PROLOGUE_DURATION - this.elapsed)
+    return 1 + (PROLOGUE_CLOUD_DRIFT - 1) * smooth01(fade)
+  }
+
   skip(): void {
     if (this.disposed) return
     this.finish()
@@ -513,7 +507,8 @@ export class PrologueDirector {
     if (this.finished || this.disposed) return
     this.set.seekFinal()
     this.currentDay = sampleAt(GOLDEN_T)
-    this.options.camera.setPose(CAMERA_HOME)
+    this.options.camera.setPose(this.options.getFraming?.().home ?? CAMERA_HOME)
+    this.elapsed = PROLOGUE_DURATION
     this.finished = true
     this.options.onFinished()
   }

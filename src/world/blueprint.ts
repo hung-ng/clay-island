@@ -1,7 +1,8 @@
 import { RNG } from '../core/rng'
+import { TIMING } from '../ui/tokens'
 import { placeSites, type Placement } from './scatter'
 
-export const INITIAL_HANDOFF_FRAME = 17 * 12
+export const INITIAL_HANDOFF_FRAME = 12 * TIMING.fps
 
 export type InitialPropSpec =
   | { id: string; kind: 'tree'; state: 'normal'; x: number; z: number; visualSeed: number }

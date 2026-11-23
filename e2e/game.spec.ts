@@ -3,11 +3,11 @@ import type { Page } from '@playwright/test'
 
 async function enterGame(page: Page): Promise<void> {
   await page.goto('/?lowfx=1')
-  await page.getByRole('button', { name: 'Skip intro' }).click()
+  await page.getByRole('button', { name: 'Play now' }).click()
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
 }
 
-test('can skip on the first visit, unlock sound, and replay from Settings', async ({ page }) => {
+test('can play from the opening title, unlock sound, and replay from Settings', async ({ page }) => {
   await page.addInitScript(() => {
     const NativeAudioContext = window.AudioContext
     window.AudioContext = class extends NativeAudioContext {
@@ -20,15 +20,16 @@ test('can skip on the first visit, unlock sound, and replay from Settings', asyn
     }
   })
   await page.goto('/?lowfx=1')
-  const skip = page.getByRole('button', { name: 'Skip intro' })
-  await expect(skip).toBeVisible()
+  const play = page.getByRole('button', { name: 'Play now' })
+  await expect(play).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Clay Island' })).toBeVisible()
   expect(await page.locator('html').getAttribute('data-audio-state')).toBeNull()
-  await skip.click()
+  await play.click()
   await expect(page.locator('html')).toHaveAttribute('data-audio-state', 'running')
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Replay intro' }).click()
-  await page.getByRole('button', { name: 'Skip intro' }).click()
+  await page.getByRole('button', { name: 'Play now' }).click()
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
 })
 
