@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
+import { islandFraming } from '../camera/policy'
 import { EventBus } from '../core/events'
 import { RNG } from '../core/rng'
 import { resolveInteraction } from './matrix'
@@ -100,7 +101,10 @@ describe('Meteor warning rings', () => {
       startleNear: vi.fn(),
       villagers: [],
     }
-    const meteor = new Meteor()
+    const camera = new THREE.PerspectiveCamera()
+    camera.position.set(20, 10, 20)
+    camera.lookAt(0, 0, 0)
+    const meteor = new Meteor(camera)
     const timeline = meteor.cast({
       x: 0,
       z: 0,
@@ -123,5 +127,82 @@ describe('Meteor warning rings', () => {
 
     expect(world.startleNear).toHaveBeenCalledWith(0, 0, 4.5)
     expect(world.warnNear).toHaveBeenCalledWith(0, 0, 9, 4.5)
+  })
+})
+
+describe('Meteor flight', () => {
+  it.each([
+    { width: 1920, height: 1080, top: 46, bottom: 116 },
+    { width: 390, height: 844, top: 46, bottom: 148 },
+    { width: 1280, height: 720, top: 46, bottom: 116, orbit: true },
+  ])('descends in frame at $width × $height', ({ width, height, top, bottom, orbit }) => {
+    const { home, homeLens } = islandFraming(width, height, top, bottom)
+    const camera = new THREE.PerspectiveCamera(homeLens.fov, width / height, 0.1, 200)
+    camera.setViewOffset(width, height, 0, homeLens.offsetY, width, height)
+    if (orbit) camera.position.set(-9, 7, 7)
+    else camera.position.copy(home.position)
+    camera.lookAt(0, 2, 0)
+
+    const group = new THREE.Group()
+    group.position.y = 0.25
+    group.rotation.y = 0.4
+    const ctx = context('ground')
+    const cast = {
+      ...ctx,
+      bus: new EventBus(),
+      island: { group, sampleHeight: () => 2, addCrater: () => false, scorch: vi.fn() },
+      rng: new RNG(4),
+      world: {
+        villagers: [],
+        resolveTarget: () => 'ground',
+        warnNear: vi.fn(),
+        startleNear: vi.fn(),
+        clearFlowersNear: vi.fn(),
+      },
+      fx: { ...ctx.fx, shake: { add: vi.fn() } },
+      reducedMotion: () => true,
+    } as unknown as CastCtx
+
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+    try {
+      const meteor = new Meteor(camera)
+      const timeline = meteor.cast(cast)
+      timeline.update(0)
+      const rock = group.getObjectByName('falling-meteor')!
+      expect(rock.visible).toBe(true)
+      const screen = () => rock.getWorldPosition(new THREE.Vector3()).project(camera)
+      const entry = screen()
+      expect(entry.y).toBeGreaterThan(orbit ? 0.55 : 0.7)
+      expect(entry.y).toBeLessThan(0.99)
+      expect(Math.abs(entry.x)).toBeLessThan(0.9)
+      expect(rock.position.y).toBeGreaterThan(2)
+
+      const rim = rock.children[0] as THREE.Mesh
+      const vertices = rim.geometry.attributes.position!
+      rock.updateWorldMatrix(true, true)
+      const vertex = new THREE.Vector3()
+      for (let index = 0; index < vertices.count; index++) {
+        vertex.fromBufferAttribute(vertices, index).applyMatrix4(rim.matrixWorld).project(camera)
+        expect(Math.abs(vertex.x)).toBeLessThan(1)
+        expect(Math.abs(vertex.y)).toBeLessThan(1)
+      }
+
+      now.mockReturnValue(850)
+      meteor.updateVisuals()
+      const descent = screen()
+      expect(descent.y).toBeLessThan(entry.y - 0.15)
+      expect(descent.y).toBeGreaterThan(-1)
+      expect(Math.abs(descent.x)).toBeLessThan(1)
+      expect(cast.fx.particles.burst).not.toHaveBeenCalled()
+
+      timeline.update(1.19)
+      expect(group.getObjectByName('falling-meteor')).toBe(rock)
+      expect(group.getObjectByName('meteor-shadow')).toBeDefined()
+      timeline.update(0.01)
+      expect(group.getObjectByName('falling-meteor')).toBeUndefined()
+      expect(group.getObjectByName('meteor-shadow')).toBeUndefined()
+    } finally {
+      now.mockRestore()
+    }
   })
 })

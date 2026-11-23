@@ -33,38 +33,28 @@ test('can play from the opening title, unlock sound, and replay from Settings', 
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
 })
 
-test('teaches keyboard casting until the first cast and remembers it on reload', async ({ page }) => {
+test('teaches keyboard casting until the first Meteor cast and remembers it on reload', async ({ page }) => {
   await enterGame(page)
   const status = page.locator('.target-readout')
   const target = status.locator('.target-name')
   const instruction = status.locator('.target-instruction')
   await expect(instruction).toHaveText('Drag a power onto the island')
 
-  await page.keyboard.press('5')
+  await page.keyboard.press('1')
   await expect(target).toHaveText('over the campfire')
   await expect(instruction).toHaveText('Arrows to aim · Enter to cast')
   await page.keyboard.press('Escape')
   await expect(instruction).toHaveText('Drag a power onto the island')
 
-  await page.keyboard.press('5')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: 'Nudge' })).toBeDisabled()
-  await expect(instruction).toBeEmpty()
-
-  await enterGame(page)
-  await expect(instruction).toBeEmpty()
-  await page.keyboard.press('5')
-  await expect(target).toHaveText('over the campfire')
-})
-
-test('warns when the incoming Meteor is above the frame', async ({ page }) => {
-  await enterGame(page)
   await page.keyboard.press('1')
   await page.keyboard.press('Enter')
-  const warning = page.getByText('Meteor incoming')
-  await expect(warning).toBeVisible()
-  await expect(warning).toBeInViewport()
-  await expect(warning).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Meteor' })).toBeDisabled()
+  await expect(instruction).toBeEmpty()
+
+  await enterGame(page)
+  await expect(instruction).toBeEmpty()
+  await page.keyboard.press('1')
+  await expect(target).toHaveText('over the campfire')
 })
 
 test('casts a drag onto the island and cancels a drag back to the tray', async ({ page }) => {

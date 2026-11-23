@@ -7,10 +7,18 @@ import { resolveInteraction } from './matrix'
 import { applyInteractions } from './outcomes'
 import { impactContext, type Power, type CastCtx } from './power'
 
+const FALL_SECONDS = 1.2
+const ROCK_RADIUS = 1.05
+const ROCK_WOBBLE = 0.16
+const RIM_SCALE = 1.16
+const RIM_RADIUS = (ROCK_RADIUS + ROCK_WOBBLE) * RIM_SCALE
+
 type AnimatedActor = {
   start(): void
   remove(): void
 }
+
+type Flight = AnimatedActor & { update(): void }
 
 function growingShadow(parent: THREE.Object3D, x: number, y: number, z: number): AnimatedActor {
   const geometry = new THREE.CircleGeometry(1, 32)
@@ -33,7 +41,7 @@ function growingShadow(parent: THREE.Object3D, x: number, y: number, z: number):
   let removed = false
   mesh.onBeforeRender = () => {
     if (!Number.isFinite(startedAt)) return
-    const progress = Math.min(1, (performance.now() - startedAt) / 1200)
+    const progress = Math.min(1, (performance.now() - startedAt) / (FALL_SECONDS * 1000))
     const scale = THREE.MathUtils.lerp(0.2, 2.6, progress)
     mesh.scale.setScalar(scale)
     material.opacity = THREE.MathUtils.lerp(0.18, 0.48, progress)
@@ -51,8 +59,42 @@ function growingShadow(parent: THREE.Object3D, x: number, y: number, z: number):
   }
 }
 
-function fallingMeteor(parent: THREE.Object3D, ctx: CastCtx, y0: number): AnimatedActor {
-  const geometry = wobble(new THREE.IcosahedronGeometry(1.05, 1), ctx.rng, 0.16)
+function entryPoint(parent: THREE.Object3D, camera: THREE.PerspectiveCamera, target: THREE.Vector3): THREE.Vector3 {
+  camera.updateWorldMatrix(true, false)
+  const viewProjection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  const clip = (local: THREE.Vector3): THREE.Vector4 => {
+    const p = parent.localToWorld(local)
+    return new THREE.Vector4(p.x, p.y, p.z, 1).applyMatrix4(viewProjection)
+  }
+  const landing = clip(target.clone())
+  const high = clip(new THREE.Vector3(target.x + 6, 40, target.z - 6))
+  const limit = (top: number, pad: number): number => {
+    const highAbove = high.y - top * high.w + pad
+    const landingBelow = top * landing.w - landing.y - pad
+    if (highAbove <= 0) return 1
+    if (landingBelow <= 0) return 0
+    return landingBelow / (highAbove + landingBelow)
+  }
+  const projection = camera.projectionMatrix.elements
+  // Allow for the glowing rim as well as the center, especially at close zoom.
+  const edge = 0.99
+  const headroom = RIM_RADIUS * Math.hypot(projection[5]!, projection[9]! + edge)
+  const top = THREE.MathUtils.clamp(landing.y / landing.w + 0.22, 0.84, edge)
+  const available = Math.max(0, edge * landing.w - landing.y)
+  const fraction = Math.min(limit(top, 0), limit(edge, Math.min(headroom, available * 0.65)))
+  const entry = landing.lerp(high, fraction)
+  const sideRoom = RIM_RADIUS * Math.hypot(projection[0]!, Math.abs(projection[8]!) + edge)
+  const side = THREE.MathUtils.clamp(edge - sideRoom / entry.w, 0, 0.82)
+  const ndc = new THREE.Vector3(
+    THREE.MathUtils.clamp(entry.x / entry.w, -side, side),
+    entry.y / entry.w,
+    entry.z / entry.w,
+  )
+  return parent.worldToLocal(ndc.unproject(camera))
+}
+
+function fallingMeteor(parent: THREE.Object3D, ctx: CastCtx, y0: number, camera: THREE.PerspectiveCamera): Flight {
+  const geometry = wobble(new THREE.IcosahedronGeometry(ROCK_RADIUS, 1), ctx.rng, ROCK_WOBBLE)
   const coreMaterial = clayMaterial(PALETTE.scorch)
   // The molten rim is over-bright so the bloom pass gives the rock a corona.
   const rimMaterial = new THREE.MeshBasicMaterial({
@@ -61,10 +103,8 @@ function fallingMeteor(parent: THREE.Object3D, ctx: CastCtx, y0: number): Animat
   })
   const core = new THREE.Mesh(geometry, coreMaterial)
   const rim = new THREE.Mesh(geometry, rimMaterial)
-  rim.scale.setScalar(1.16)
-  core.frustumCulled = false
+  rim.scale.setScalar(RIM_SCALE)
   core.castShadow = true
-  rim.frustumCulled = false
 
   const light = new THREE.PointLight(PALETTE.ember, ctx.lowFx ? 3.5 : 14, 16)
   const group = new THREE.Group()
@@ -73,19 +113,17 @@ function fallingMeteor(parent: THREE.Object3D, ctx: CastCtx, y0: number): Animat
   group.add(rim, core, light)
   parent.add(group)
 
-  const from = new THREE.Vector3(ctx.x + 6, 40, ctx.z - 6)
+  const from = new THREE.Vector3()
   const to = new THREE.Vector3(ctx.x, y0, ctx.z)
   let startedAt = Number.POSITIVE_INFINITY
   let lastTrail = Number.NEGATIVE_INFINITY
   let removed = false
-  core.onBeforeRender = () => {
+  const update = (): void => {
     const now = performance.now()
-    const progress = Math.min(1, (now - startedAt) / 1200)
-    const eased = progress * progress
-    group.position.lerpVectors(from, to, eased)
+    const progress = Math.min(1, (now - startedAt) / (FALL_SECONDS * 1000))
+    group.position.lerpVectors(from, to, progress * progress)
     group.rotation.set(progress * 4.5, progress * 6.2, progress * 2.8)
-    // onBeforeRender also fires for the shadow pass; meter the trail by time.
-    if (removed || now - lastTrail < 33 || ctx.reducedMotion()) return
+    if (now - lastTrail < 33 || ctx.reducedMotion()) return
     lastTrail = now
     const { x, y, z } = group.position
     ctx.fx.sparks?.burst({
@@ -99,15 +137,15 @@ function fallingMeteor(parent: THREE.Object3D, ctx: CastCtx, y0: number): Animat
   return {
     start: () => {
       startedAt = performance.now()
+      from.copy(entryPoint(parent, camera, to))
       group.position.copy(from)
       group.visible = true
-      ctx.fx.trackMeteor?.(group)
     },
+    update,
     remove: () => {
       if (removed) return
       removed = true
       parent.remove(group)
-      ctx.fx.trackMeteor?.(null)
       geometry.dispose()
       coreMaterial.dispose()
       rimMaterial.dispose()
@@ -149,12 +187,17 @@ function dustRing(parent: THREE.Object3D, x: number, y: number, z: number): void
 export class Meteor implements Power {
   readonly id = 'meteor' as const
   readonly cooldown = 6
+  private flight: Flight | null = null
+
+  constructor(private readonly camera: THREE.PerspectiveCamera) {}
+
+  updateVisuals(): void { this.flight?.update() }
 
   cast(ctx: CastCtx): Timeline {
     const y0 = ctx.island.sampleHeight(ctx.x, ctx.z)
     const parent = ctx.island.group
     const shadow = growingShadow(parent, ctx.x, y0, ctx.z)
-    const rock = fallingMeteor(parent, ctx, y0)
+    const rock = fallingMeteor(parent, ctx, y0, this.camera)
     const atRisk = new Set<(typeof ctx.world.villagers)[number]>()
 
     return new Timeline()
@@ -169,8 +212,12 @@ export class Meteor implements Power {
         ctx.world.startleNear(ctx.x, ctx.z, 4.5)
       })
       .at(0, () => shadow.start())
-      .at(0, () => rock.start())
-      .at(1.2, () => {
+      .at(0, () => {
+        rock.start()
+        this.flight = rock
+      })
+      .at(FALL_SECONDS, () => {
+        this.flight = null
         const impact = impactContext(ctx)
         rock.remove()
         shadow.remove()

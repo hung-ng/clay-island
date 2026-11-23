@@ -39,7 +39,6 @@ import { Wind } from './powers/wind'
 import { PrologueDirector } from './prologue/prologue'
 import { createScene } from './scene'
 import { createJournalUI, type JournalUI } from './ui/journal'
-import { createMeteorWarning } from './ui/meteorWarning'
 import {
   createPhotoAnnouncer,
   createPhotoCapture,
@@ -139,8 +138,8 @@ world.setChipFx((x, z) => particles.burst({
 }))
 const sparks = lowFx ? null : new ParticleBurst(stageRoot, 360, 97, { glow: 2.8, radius: 0.08 })
 const shake = new Shake(reducedMotion)
-const meteorWarning = createMeteorWarning(ui, camera)
-const powers = new PowerManager([new Meteor(), new Lightning(), new Rain(), new Nudge(), new Wind()], {
+const meteor = new Meteor(camera)
+const powers = new PowerManager([meteor, new Lightning(), new Rain(), new Nudge(), new Wind()], {
   world,
   island,
   scene,
@@ -148,7 +147,6 @@ const powers = new PowerManager([new Meteor(), new Lightning(), new Rain(), new 
     particles,
     ...(sparks ? { sparks } : {}),
     shake,
-    trackMeteor: meteorWarning.track,
     flash: (color, seconds) => flash(color, seconds, reducedMotion()),
   },
   bus: world.bus,
@@ -569,6 +567,7 @@ const loop = new GameLoop(
 
     const gameplayActive = simulatesGameplay(flow)
     if (gameplayActive) {
+      meteor.updateVisuals()
       targeting.update()
       celebration?.update(dt)
       particles.update(dt)
@@ -582,8 +581,6 @@ const loop = new GameLoop(
       cameraController.update(dt)
       shake.update(dt, camera)
     }
-
-    meteorWarning.update(gameplayActive && modalOwner === null)
 
     const ambientDt = frozenGameplay ? 0 : dt
     const coveringGameplay = flow.phase === 'replay-transition' && flow.destination === 'prologue'

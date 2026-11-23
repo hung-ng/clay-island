@@ -817,32 +817,6 @@ body {
   50% { transform: scale(1.18) rotate(-2deg); }
 }
 
-.meteor-warning {
-  position: fixed;
-  padding: 6px 10px 7px;
-  transform: translate(-50%, -50%);
-  border: 1px solid var(--ink);
-  border-radius: 7px 5px 9px 6px;
-  background: var(--ember);
-  box-shadow: 0 3px 0 var(--terracotta);
-  color: var(--ink);
-  font-weight: 750;
-  white-space: nowrap;
-}
-
-#ui > .meteor-warning {
-  pointer-events: none;
-}
-
-.meteor-warning span {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 5px;
-  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
-  background: currentColor;
-}
-
 .moment-toast {
   --toast-centering: 0%;
   position: fixed;
