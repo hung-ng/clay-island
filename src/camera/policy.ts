@@ -2,7 +2,7 @@ export type Vec3 = { x: number; y: number; z: number }
 export type CameraPose = { position: Vec3; target: Vec3 }
 
 export const CAMERA_HOME: CameraPose = {
-  position: { x: 27.4, y: 7.4, z: 12.7 },
+  position: { x: 29.5, y: 12, z: 6.3 },
   target: { x: 0, y: 0, z: 0 },
 }
 
