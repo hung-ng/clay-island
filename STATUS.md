@@ -1,10 +1,10 @@
 # Project Status
 
-**Current goal.** Finish verification of the playtest polish branch before merge.
+**Current goal.** Run the first public playtest.
 
-**Last done.** Reframed desktop and phone gameplay, added first-cast guidance, and cut the intro to twelve seconds. The intro opens on the title, follows hut construction and the night campfire, then returns to the gameplay camera. The branch also carries the power, clay art, and HUD polish from playtesting.
+**Last done.** Reframed desktop and phone gameplay, added first-cast guidance, and cut the intro to twelve seconds. The intro opens on the title, follows hut construction and the night campfire, then returns to the gameplay camera. Wind, Nudge, and the Meteor entrance now read at the home view. Trees and grass have more variety, the HUD and Journal teach their first interaction, and `public/og.png` shows the new Meteor thumbnail.
 
-**Next step.** Complete the merge review and run the pre-push checks when publishing.
+**Next step.** Collect playtest feedback.
 
 **Blockers:** None.
 
