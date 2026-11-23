@@ -170,7 +170,7 @@ describe('Wind', () => {
     expect(tree.sway).not.toHaveBeenCalled()
     expect(world.dropFruitNear).toHaveBeenCalled()
     timeline.update(1)
-    expect(sweep?.visible).toBe(false)
+    expect(ctx.island.group.getObjectByName('wind-gust')).toBeUndefined()
   })
 
   it('rolls an ember when the gust contains the campfire, even from nearby ground', () => {
@@ -325,14 +325,17 @@ describe('Wind', () => {
     }
   })
 
-  it('finishes its choreography inside the cooldown-plus-aftermath window', () => {
+  it('disposes the sweep as soon as the gust ends', () => {
     const { ctx } = castContext('ground')
     const timeline = new Wind().cast(ctx)
     const gust = ctx.island.group.getObjectByName('wind-gust')
     if (!(gust instanceof THREE.InstancedMesh)) throw new Error('Missing wind sweep')
     const dispose = vi.spyOn(gust, 'dispose')
 
-    timeline.update(10)
+    const gustEnd = WIND.anticipationSeconds + WIND.gustSeconds
+    timeline.update(gustEnd - 0.01)
+    expect(dispose).not.toHaveBeenCalled()
+    timeline.update(0.01)
 
     expect(timeline.done).toBe(true)
     expect(ctx.island.group.getObjectByName('wind-gust')).toBeUndefined()

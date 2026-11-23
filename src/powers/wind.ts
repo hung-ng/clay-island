@@ -32,7 +32,6 @@ export function gustDirection(x: number, z: number): { x: number; z: number } {
 
 type GustActor = {
   start(): void
-  settle(): void
   remove(): void
 }
 
@@ -69,7 +68,6 @@ function gustField(ctx: CastCtx, reduced: boolean, gustSeconds: number): GustAct
   for (let i = 0; i < sweep.count; i++) sweep.setColorAt(i, i % 2 === 0 ? ice : cream)
 
   let gustAt = 0
-  let removed = false
   const place = (progress: number): void => {
     const intensity = reduced ? 1 : Math.sin(progress * Math.PI)
     material.opacity = reduced ? 0.95 : 0.22 + 0.76 * intensity
@@ -105,10 +103,7 @@ function gustField(ctx: CastCtx, reduced: boolean, gustSeconds: number): GustAct
       place(0)
       sweep.visible = true
     },
-    settle: () => { sweep.visible = false },
     remove: () => {
-      if (removed) return
-      removed = true
       ctx.island.group.remove(sweep)
       sweep.dispose()
       geometry.dispose()
@@ -227,7 +222,6 @@ export class Wind implements Power {
       .at(WIND.anticipationSeconds + WIND.fruitDropDelaySeconds, () => {
         ctx.world.dropFruitNear(ctx.x, ctx.z, WIND.radius, ctx.rng, ctx.lowFx)
       })
-      .at(gustEnd, () => actor.settle())
-      .at(gustEnd + 1, () => actor.remove())
+      .at(gustEnd, () => actor.remove())
   }
 }
