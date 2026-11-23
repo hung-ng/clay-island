@@ -76,6 +76,7 @@ const {
   applyDay,
   quality,
   draw,
+  resize,
   resizeEffects,
   lowFx,
   frameIsland,
@@ -203,6 +204,14 @@ const tray = createTray(ui, {
   }),
 })
 frameIsland(tray.element)
+addEventListener('resize', () => {
+  const previousHome = getFraming().home
+  resize()
+  if (simulatesGameplay(flow) || handoff !== null) {
+    shake.beginFrame(camera)
+    cameraController.refreshHome(previousHome)
+  }
+})
 document.addEventListener('keydown', event => {
   if (!controlsAvailable() || event.defaultPrevented || event.isComposing
     || event.altKey || event.ctrlKey || event.metaKey) return

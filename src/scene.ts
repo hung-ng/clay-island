@@ -307,14 +307,14 @@ export function createScene(options: SceneOptions) {
     }
   }
 
-  addEventListener('resize', () => {
+  function resize(): void {
     frameIsland()
     renderer.setSize(innerWidth, innerHeight)
     resizeEffects(innerWidth, innerHeight)
-  })
+  }
 
   return {
-    scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resizeEffects, lowFx,
+    scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resize, resizeEffects, lowFx,
     frameIsland, setHomeFramingProgress, getFraming: () => framing,
   }
 }

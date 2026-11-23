@@ -73,6 +73,12 @@ function copyPose(pose: CameraPose): CameraPose {
   }
 }
 
+function matchesPose(a: CameraPose, b: CameraPose): boolean {
+  const toleranceSquared = 1e-8
+  return vectorFrom(a.position).distanceToSquared(vectorFrom(b.position)) <= toleranceSquared
+    && vectorFrom(a.target).distanceToSquared(vectorFrom(b.target)) <= toleranceSquared
+}
+
 export class CameraController {
   readonly controls: CameraControlsPort
   private readonly camera: THREE.PerspectiveCamera
@@ -159,6 +165,23 @@ export class CameraController {
       return
     }
     this.idleElapsed = 0
+  }
+
+  refreshHome(previousHome: CameraPose): void {
+    const home = this.homePose()
+    if (matchesPose(previousHome, home)) return
+
+    const tween = this.tween
+    if (tween?.kind === 'reset') {
+      tween.start = this.pose()
+      tween.end = copyPose(home)
+      tween.seconds -= tween.elapsed
+      tween.elapsed = 0
+      return
+    }
+    if (!tween && !this.interacting && matchesPose(this.pose(), previousHome)) {
+      this.applyPose(home)
+    }
   }
 
   setPose(pose: CameraPose): void {

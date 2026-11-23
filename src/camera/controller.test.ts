@@ -143,6 +143,53 @@ describe('CameraController', () => {
     expect(subject.pose()).toEqual(phone.home)
   })
 
+  it('refreshes the home pose on viewport changes and keeps a manual orbit', () => {
+    const desktop = islandFraming(1920, 1080, 64, 111).home
+    const phone = islandFraming(390, 844, 64, 140).home
+    let home = desktop
+    const subject = new CameraController({
+      camera: new THREE.PerspectiveCamera(),
+      dom: new EventTarget() as HTMLElement,
+      autoRotate: false,
+      reducedMotion: () => false,
+      controls: fakeControls(),
+      homePose: () => home,
+    })
+    subject.setPose(desktop)
+    home = phone
+    subject.refreshHome(desktop)
+    expect(subject.pose()).toEqual(phone)
+
+    const orbit = { position: { x: -8, y: 10, z: 21 }, target: { x: 2, y: 0, z: 0 } }
+    subject.setPose(orbit)
+    home = desktop
+    subject.refreshHome(phone)
+    expect(subject.pose()).toEqual(orbit)
+  })
+
+  it('retargets an in-flight reset without jumping or extending it', () => {
+    const desktop = islandFraming(1920, 1080, 64, 111).home
+    const phone = islandFraming(390, 844, 64, 140).home
+    let home = desktop
+    const subject = new CameraController({
+      camera: new THREE.PerspectiveCamera(),
+      dom: new EventTarget() as HTMLElement,
+      autoRotate: false,
+      reducedMotion: () => false,
+      controls: fakeControls(),
+      homePose: () => home,
+    })
+    subject.setPose({ position: { x: 8, y: 10, z: 21 }, target: { x: 2, y: 0, z: 0 } })
+    subject.reset()
+    subject.update(0.3)
+    const beforeResize = subject.pose()
+    home = phone
+    subject.refreshHome(desktop)
+    expect(subject.pose()).toEqual(beforeResize)
+    subject.update(0.4)
+    expect(subject.pose()).toEqual(phone)
+  })
+
   it('applies the exact reset pose after controls damping has updated', () => {
     const camera = new THREE.PerspectiveCamera()
     const controls = fakeControls()
