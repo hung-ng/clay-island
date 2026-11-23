@@ -82,8 +82,21 @@ function entryPoint(parent: THREE.Object3D, camera: THREE.PerspectiveCamera, tar
   const top = THREE.MathUtils.clamp(landing.y / landing.w + 0.22, 0.84, edge)
   const available = Math.max(0, edge * landing.w - landing.y)
   const fraction = Math.min(limit(top, 0), limit(edge, Math.min(headroom, available * 0.65)))
-  const entry = landing.lerp(high, fraction)
+  const entry = landing.clone().lerp(high, fraction)
   const sideRoom = RIM_RADIUS * Math.hypot(projection[0]!, Math.abs(projection[8]!) + edge)
+  const nearest = Math.max(camera.near + RIM_RADIUS, headroom / edge, sideRoom / edge)
+  const farthest = camera.far - RIM_RADIUS
+  if (entry.w < nearest || entry.w > farthest || entry.y / entry.w < 0.5) {
+    // At steep angles the high endpoint can pass behind the eye or project below the sky.
+    // Use the landing depth to place the rim inside the top of the view.
+    const depth = THREE.MathUtils.clamp(landing.w, nearest, farthest)
+    entry.set(
+      landing.x / landing.w * depth,
+      Math.min(top, edge - headroom / depth) * depth,
+      projection[14]! - projection[10]! * depth,
+      depth,
+    )
+  }
   const side = THREE.MathUtils.clamp(edge - sideRoom / entry.w, 0, 0.82)
   const ndc = new THREE.Vector3(
     THREE.MathUtils.clamp(entry.x / entry.w, -side, side),

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { islandFraming } from '../camera/policy'
+import { CAMERA_LIMITS, islandFraming } from '../camera/policy'
 import { EventBus } from '../core/events'
 import { RNG } from '../core/rng'
 import { resolveInteraction } from './matrix'
@@ -135,7 +135,9 @@ describe('Meteor flight', () => {
     { width: 1920, height: 1080, top: 46, bottom: 116 },
     { width: 390, height: 844, top: 46, bottom: 148 },
     { width: 1280, height: 720, top: 46, bottom: 116, orbit: true },
-  ])('descends in frame at $width × $height', ({ width, height, top, bottom, orbit }) => {
+    { width: 390, height: 844, top: 46, bottom: 148, steepYaw: 0 },
+    { width: 390, height: 844, top: 46, bottom: 148, steepYaw: Math.PI * 0.75 },
+  ])('descends in frame at $width × $height', ({ width, height, top, bottom, orbit, steepYaw }) => {
     const { home, homeLens } = islandFraming(width, height, top, bottom)
     const camera = new THREE.PerspectiveCamera(homeLens.fov, width / height, 0.1, 200)
     camera.setViewOffset(width, height, 0, homeLens.offsetY, width, height)
@@ -147,6 +149,19 @@ describe('Meteor flight', () => {
     group.position.y = 0.25
     group.rotation.y = 0.4
     const ctx = context('ground')
+    if (steepYaw !== undefined) {
+      const aim = new THREE.Vector3(0, 2.8, 0)
+      camera.position.setFromSphericalCoords(CAMERA_LIMITS.minDistance, CAMERA_LIMITS.minPolarAngle, steepYaw)
+        .add(aim)
+      camera.lookAt(aim)
+      camera.updateMatrixWorld()
+      const ray = new THREE.Raycaster()
+      ray.setFromCamera(new THREE.Vector2(184 / width * 2 - 1, 1 - 684 / height * 2), camera)
+      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -2.25), new THREE.Vector3())!
+      const local = group.worldToLocal(hit)
+      ctx.x = local.x
+      ctx.z = local.z
+    }
     const cast = {
       ...ctx,
       bus: new EventBus(),
@@ -172,7 +187,7 @@ describe('Meteor flight', () => {
       expect(rock.visible).toBe(true)
       const screen = () => rock.getWorldPosition(new THREE.Vector3()).project(camera)
       const entry = screen()
-      expect(entry.y).toBeGreaterThan(orbit ? 0.55 : 0.7)
+      expect(entry.y).toBeGreaterThan(steepYaw !== undefined ? 0.48 : orbit ? 0.55 : 0.7)
       expect(entry.y).toBeLessThan(0.99)
       expect(Math.abs(entry.x)).toBeLessThan(0.9)
       expect(rock.position.y).toBeGreaterThan(2)
