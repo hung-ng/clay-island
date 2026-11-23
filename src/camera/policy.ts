@@ -8,11 +8,20 @@ export const CAMERA_HOME: CameraPose = {
 
 export const CAMERA_HOME_FOV = 33
 
+type CameraLens = { fov: number; offsetY: number }
+
 export type IslandFraming = {
   home: CameraPose
   distanceScale: number
-  fov: number
-  offsetY: number
+  introLens: CameraLens
+  homeLens: CameraLens
+}
+
+const PORTRAIT_HOME_AZIMUTH = 68 * Math.PI / 180
+
+function fitFraming(needed: number, maxScale: number): { fov: number; distanceScale: number } {
+  const distanceScale = Math.min(maxScale, Math.max(1, needed / Math.tan(41 * Math.PI / 180)))
+  return { fov: Math.atan(needed / distanceScale) * 360 / Math.PI, distanceScale }
 }
 
 export function islandFraming(
@@ -22,18 +31,28 @@ export function islandFraming(
   const safeHeight = Math.max(height / 2, height - topInset - bottomInset)
   const safeScale = Math.max(1, 0.84 * height / safeHeight)
   const vertical = Math.tan(CAMERA_HOME_FOV * Math.PI / 360) * safeScale
-  // Keep the walkable meadow in shot, including the near edge of the target area.
-  const needed = Math.max(vertical, 0.49 / aspect)
   const { x, y, z } = CAMERA_HOME.position
   const maxScale = CAMERA_LIMITS.maxDistance / Math.hypot(x, y, z)
-  const distanceScale = Math.min(maxScale, Math.max(1, needed / Math.tan(41 * Math.PI / 180)))
-  const lens = needed / distanceScale
+  const portrait = 1 - smooth01((aspect - 0.55) / 0.35)
+  // The opening fits the rim. Portrait gameplay frames the village and its target footprints.
+  const intro = fitFraming(Math.max(vertical, 0.49 / aspect), maxScale)
+  const play = fitFraming(Math.max(vertical, (0.49 - 0.17 * portrait) / aspect), maxScale)
+  const { distanceScale } = play
+  const desktopAzimuth = Math.atan2(z, x)
+  const azimuth = desktopAzimuth + (PORTRAIT_HOME_AZIMUTH - desktopAzimuth) * portrait
+  const radius = Math.hypot(x, z)
+  const position = portrait === 0 ? { x, y, z } : {
+    x: radius * Math.cos(azimuth), y, z: radius * Math.sin(azimuth),
+  }
+  const offsetY = (bottomInset - topInset) / 2 - Math.min(1, aspect) * 0.045 * height
   return {
-    home: { position: { x: x * distanceScale, y: y * distanceScale, z: z * distanceScale }, target: CAMERA_HOME.target },
-    distanceScale,
-    fov: Math.atan(lens) * 360 / Math.PI,
-    // The campfire is above the orbit pivot. Keep it just above the safe area's midpoint.
-    offsetY: (bottomInset - topInset) / 2 - Math.min(1, aspect) * 0.045 * height,
+    home: {
+      position: { x: position.x * distanceScale, y: y * distanceScale, z: position.z * distanceScale },
+      target: CAMERA_HOME.target,
+    },
+    distanceScale: intro.distanceScale,
+    introLens: { fov: intro.fov, offsetY },
+    homeLens: { fov: play.fov, offsetY: offsetY + 0.11 * safeHeight * portrait },
   }
 }
 

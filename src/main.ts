@@ -79,6 +79,7 @@ const {
   resizeEffects,
   lowFx,
   frameIsland,
+  setHomeFramingProgress,
   getFraming,
 } = sceneBundle
 const groundProbe = new THREE.Vector3()
@@ -561,6 +562,7 @@ const loop = new GameLoop(
       director?.update(dt)
       if (flow.phase === 'prologue' && director) titleUI.setWordmarkVisible(director.titleVisible)
     }
+    setHomeFramingProgress(director?.homeFramingProgress ?? 1)
 
     const gameplayActive = simulatesGameplay(flow)
     if (gameplayActive) {

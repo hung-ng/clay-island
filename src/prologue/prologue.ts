@@ -15,6 +15,7 @@ import {
   HUT_BEATS,
   PROLOGUE_CLOUD_DRIFT,
   PROLOGUE_DURATION,
+  PROLOGUE_PULLBACK_START,
   TITLE_HOLD,
   prologueStateAt,
   type PrologueCue,
@@ -492,6 +493,11 @@ export class PrologueDirector {
   }
 
   get titleVisible(): boolean { return !this.finished && this.elapsed <= TITLE_HOLD }
+
+  get homeFramingProgress(): number {
+    if (this.options.reducedMotion()) return 1
+    return smooth01((this.elapsed - PROLOGUE_PULLBACK_START) / (PROLOGUE_DURATION - PROLOGUE_PULLBACK_START))
+  }
 
   get cloudDrift(): number {
     const fade = Math.min(this.elapsed, PROLOGUE_DURATION - this.elapsed)

@@ -111,14 +111,25 @@ export function createScene(options: SceneOptions) {
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 200)
   let framing = islandFraming(innerWidth, innerHeight, 0, 0)
+  let homeFramingProgress = 1
   let tray: HTMLElement | null = null
+  function applyLens(): void {
+    const { introLens, homeLens } = framing
+    camera.fov = THREE.MathUtils.lerp(introLens.fov, homeLens.fov, homeFramingProgress)
+    const offsetY = THREE.MathUtils.lerp(introLens.offsetY, homeLens.offsetY, homeFramingProgress)
+    camera.setViewOffset(innerWidth, innerHeight, 0, offsetY, innerWidth, innerHeight)
+  }
+  function setHomeFramingProgress(progress: number): void {
+    if (progress === homeFramingProgress) return
+    homeFramingProgress = progress
+    applyLens()
+  }
   function frameIsland(controls: HTMLElement | null = tray): void {
     tray = controls
     const bottomInset = tray ? tray.offsetHeight + parseFloat(getComputedStyle(tray).bottom) + 8 : 0
     // Reserve the top controls and the space immediately above the tray.
     framing = islandFraming(innerWidth, innerHeight, 64, bottomInset)
-    camera.fov = framing.fov
-    camera.setViewOffset(innerWidth, innerHeight, 0, framing.offsetY, innerWidth, innerHeight)
+    applyLens()
   }
   frameIsland()
   camera.position.copy(framing.home.position)
@@ -289,6 +300,6 @@ export function createScene(options: SceneOptions) {
 
   return {
     scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resizeEffects, lowFx,
-    frameIsland, getFraming: () => framing,
+    frameIsland, setHomeFramingProgress, getFraming: () => framing,
   }
 }

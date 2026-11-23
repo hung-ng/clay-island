@@ -257,16 +257,20 @@ describe('PrologueDirector', () => {
     expect(onCue).not.toHaveBeenCalled()
     expect(onFinished).not.toHaveBeenCalled()
     expect(camera.setPose).toHaveBeenLastCalledWith(prologueStateAt(0, blueprint).camera)
+    expect(director.homeFramingProgress).toBe(0)
 
     director.update(0.7)
     expect(director.set).toBe(initialSet)
     for (const dt of [1.43, 0.92, 2.31, 0.17, 3.08, 0.56, 2.3]) director.update(dt)
+    expect(director.homeFramingProgress).toBeGreaterThan(0)
+    expect(director.homeFramingProgress).toBeLessThan(1)
     director.update(6)
 
     expect(onCue.mock.calls.map(([cue]) => cue)).toEqual(PROLOGUE_CUES)
     expect(onFinished).toHaveBeenCalledOnce()
     expect(camera.lock).toHaveBeenCalledWith('prologue')
     expect(camera.setPose).toHaveBeenLastCalledWith(CAMERA_HOME)
+    expect(director.homeFramingProgress).toBe(1)
     expect(stageRoot.children).toContain(director.set.group)
 
     director.dispose()
@@ -295,6 +299,7 @@ describe('PrologueDirector', () => {
     reduced = true
     director.update(0.1)
     expect(camera.setPose).toHaveBeenLastCalledWith(CAMERA_HOME)
+    expect(director.homeFramingProgress).toBe(1)
     director.update(13.6)
     expect(onCue.mock.calls.map(([cue]) => cue)).toEqual(PROLOGUE_CUES)
   })

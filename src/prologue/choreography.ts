@@ -8,6 +8,7 @@ import { islandSurfaceY } from '../world/island'
 const FPS = TIMING.fps
 export const PROLOGUE_DURATION = INITIAL_HANDOFF_FRAME / FPS
 export const TITLE_HOLD = 1.2
+export const PROLOGUE_PULLBACK_START = 7.8
 export const PROLOGUE_CLOUD_DRIFT = 7
 
 const INITIAL_TREE_GROWTH = 0.32
@@ -329,7 +330,7 @@ function cameraAt(
   const scale = framing?.distanceScale ?? 1
   const shots = [
     [TITLE_HOLD, TITLE_CAMERA], [3.25, BUILD_CAMERA], [4.65, BUILD_CAMERA],
-    [6.55, FIRE_CAMERA], [7.8, FIRE_CAMERA], [PROLOGUE_DURATION, home],
+    [6.55, FIRE_CAMERA], [PROLOGUE_PULLBACK_START, FIRE_CAMERA], [PROLOGUE_DURATION, home],
   ] as const
   for (let index = 1; index < shots.length; index++) {
     const [to, end] = shots[index]!

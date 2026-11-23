@@ -47,13 +47,17 @@ describe('camera policy', () => {
     })
   })
 
-  it('widens and backs up in portrait while centering over the tray', () => {
+  it('fits the full opening and gives portrait gameplay a tighter, higher frame', () => {
     const desktop = islandFraming(1920, 1080, 64, 112)
     const portrait = islandFraming(390, 844, 64, 140)
     expect(desktop.home).toEqual(CAMERA_HOME)
+    expect(desktop.homeLens).toEqual(desktop.introLens)
     expect(portrait.distanceScale).toBeGreaterThan(1)
-    expect(portrait.fov).toBeGreaterThan(desktop.fov)
-    expect(portrait.offsetY).toBeCloseTo(20.45)
+    expect(portrait.homeLens.fov).toBeLessThan(portrait.introLens.fov)
+    expect(portrait.homeLens.offsetY).toBeGreaterThan(portrait.introLens.offsetY)
+    expect(portrait.home.position.z).toBeGreaterThan(portrait.home.position.x)
+    expect(Math.hypot(...Object.values(portrait.home.position)))
+      .toBeCloseTo(Math.hypot(...Object.values(CAMERA_HOME.position)))
   })
 
   it('smooths only inside the normalized interpolation interval', () => {
