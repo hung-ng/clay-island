@@ -101,11 +101,13 @@ function fallingMeteor(parent: THREE.Object3D, ctx: CastCtx, y0: number): Animat
       startedAt = performance.now()
       group.position.copy(from)
       group.visible = true
+      ctx.fx.trackMeteor?.(group)
     },
     remove: () => {
       if (removed) return
       removed = true
       parent.remove(group)
+      ctx.fx.trackMeteor?.(null)
       geometry.dispose()
       coreMaterial.dispose()
       rimMaterial.dispose()

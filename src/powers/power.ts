@@ -12,6 +12,7 @@ export type PowerFx = {
   /** Unlit, bloom-bright particles for sparks and embers; absent in reduced quality. */
   sparks?: ParticleBurst
   shake: Shake
+  trackMeteor?(meteor: THREE.Object3D | null): void
   flash(color: string, seconds: number): void
 }
 

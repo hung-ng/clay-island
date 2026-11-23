@@ -57,6 +57,16 @@ test('teaches keyboard casting until the first cast and remembers it on reload',
   await expect(target).toHaveText('over the campfire')
 })
 
+test('warns when the incoming Meteor is above the frame', async ({ page }) => {
+  await enterGame(page)
+  await page.keyboard.press('1')
+  await page.keyboard.press('Enter')
+  const warning = page.getByText('Meteor incoming')
+  await expect(warning).toBeVisible()
+  await expect(warning).toBeInViewport()
+  await expect(warning).toBeHidden()
+})
+
 test('casts a drag onto the island and cancels a drag back to the tray', async ({ page }) => {
   await enterGame(page)
   const nudge = page.getByRole('button', { name: 'Nudge' })
