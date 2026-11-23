@@ -113,6 +113,28 @@ test.describe('touch casting', () => {
     await expect(instruction).toBeEmpty()
   })
 
+  test('cancels an island drag after tapping a power and still casts a drag from the tray', async ({ page }) => {
+    await enterGame(page)
+    const nudge = page.getByRole('button', { name: 'Nudge' })
+    const instruction = page.locator('.target-instruction')
+    const input = await page.context().newCDPSession(page)
+    const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+      await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to] })
+      await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+
+    await nudge.tap()
+    await expect(instruction).toHaveText('Tap the island to cast')
+    await drag({ x: 195, y: 390 }, { x: 257, y: 390 })
+    await expect(nudge).toBeEnabled()
+    await expect(instruction).toHaveText('Drag a power onto the island')
+
+    const box = (await nudge.boundingBox())!
+    await drag({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, { x: 195, y: 390 })
+    await expect(nudge).toBeDisabled()
+  })
+
   test('keeps a tapped Journal clue until another print is chosen', async ({ page }) => {
     await enterGame(page)
     await page.getByRole('button', { name: /^Journal/ }).tap()

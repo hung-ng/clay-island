@@ -89,7 +89,7 @@ export class DragTargeting {
   private activePower: PowerId | null = null
   private activePointerId: number | null = null
   private pendingPointer: PointerArm | null = null
-  private touchStart: PointerArm | null = null
+  private touchStart: Pick<PointerEvent, 'clientX' | 'clientY'> | null = null
   private awaitingTap = false
   private keyboardMode = false
   private teaching = false
@@ -107,7 +107,7 @@ export class DragTargeting {
     private readonly camera: THREE.Camera,
     private readonly island: Island,
     private readonly world: World,
-    private readonly onFire: (id: PowerId, x: number, z: number, kind: TargetKind) => void,
+    private readonly onFire: (id: PowerId, x: number, z: number) => void,
     private readonly onActiveChange?: (active: boolean) => void,
   ) {
     const geometry = new THREE.RingGeometry(0.7, 0.94, 32)
@@ -225,6 +225,7 @@ export class DragTargeting {
     if (!event.isPrimary || event.button !== 0) return
     if (this.awaitingTap && event.target === this.dom && this.activePointerId === null) {
       this.activePointerId = event.pointerId
+      this.touchStart = { clientX: event.clientX, clientY: event.clientY }
       this.updateFromPointer(event.clientX, event.clientY)
       return
     }
@@ -246,16 +247,16 @@ export class DragTargeting {
 
   private readonly movePointer = (event: PointerEvent): void => {
     if (!this.activePower || this.keyboardMode || event.pointerId !== this.activePointerId) return
-    this.checkTapMovement(event)
+    if (this.cancelMovedTap(event)) return
     this.updateFromPointer(event.clientX, event.clientY)
   }
 
   private readonly releasePointer = (event: PointerEvent): void => {
     if (!this.activePower || this.keyboardMode || event.pointerId !== this.activePointerId) return
-    this.checkTapMovement(event)
+    if (this.cancelMovedTap(event)) return
     this.updateFromPointer(event.clientX, event.clientY)
     if (this.cancelPreview) {
-      if (this.touchStart) {
+      if (this.touchStart && !this.awaitingTap) {
         this.touchStart = null
         this.activePointerId = null
         this.awaitingTap = true
@@ -275,10 +276,15 @@ export class DragTargeting {
     if (event.pointerId === this.activePointerId) this.cancel(false)
   }
 
-  private checkTapMovement(event: PointerEvent): void {
-    if (this.touchStart && Math.hypot(
+  private cancelMovedTap(event: PointerEvent): boolean {
+    if (!this.touchStart || Math.hypot(
       event.clientX - this.touchStart.clientX, event.clientY - this.touchStart.clientY,
-    ) > TAP_SLOP) this.touchStart = null
+    ) <= TAP_SLOP) return false
+
+    this.touchStart = null
+    if (!this.awaitingTap) return false
+    this.cancel(false)
+    return true
   }
 
   handleKey(event: KeyboardEvent): void {
@@ -356,7 +362,6 @@ export class DragTargeting {
     if (this.cancelPreview === active) return
     this.cancelPreview = active
     this.pointerOrigin?.toggleAttribute('data-cancel-target', active)
-    this.liveRegion.classList.toggle('cancel-preview', active)
 
     if (active) {
       this.hideReticle()
@@ -386,8 +391,8 @@ export class DragTargeting {
 
   private fire(): void {
     if (!this.activePower || !this.validTarget) return
-    const { activePower, targetX, targetZ, targetKind } = this
+    const { activePower, targetX, targetZ } = this
     this.cancel(false)
-    this.onFire(activePower, targetX, targetZ, targetKind)
+    this.onFire(activePower, targetX, targetZ)
   }
 }
