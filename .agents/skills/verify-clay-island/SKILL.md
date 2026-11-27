@@ -25,11 +25,17 @@ Each test run first compares the served HTML with its build and checks that the 
 .agents/skills/verify-clay-island/run.mjs doctor
 ```
 
-If Chromium exits with `MachPortRendezvousServer` permission denied on the Mini, run the same command with the tool's sandbox approval for local Chromium. If the canvas fails to start, retain the error in `run.txt` and check Chromium and SwiftShader before driving a feature.
+On the Mini, retry the same command with sandbox approval for local loopback and Chromium if Vite fails with `listen EPERM` on `127.0.0.1` or Chromium reports `MachPortRendezvousServer` permission denied. If the canvas fails to start, retain the error in `run.txt` and check Chromium and SwiftShader before driving a feature.
 
 ## Drive
 
-Use the repo's [Playwright configuration](../../../playwright.config.ts) and [game specs](../../../e2e/game.spec.ts) via the runner. `--project game` selects repo specs. `--project journeys` selects the postcard evidence spec shipped here. Run focused checks with `--grep`. For a user path that needs a new probe, put a scratch `.spec.ts` in `e2e/`, run it by filename under `--project game`, then remove that file.
+Use the repo's [Playwright configuration](../../../playwright.config.ts) and [game specs](../../../e2e/game.spec.ts) via the runner. `--project game` selects repo specs. `--project journeys` selects the postcard evidence spec shipped here. Run focused checks with `--grep`.
+
+For a new probe, put a scratch `.spec.ts` in `e2e/` and pass its filename before `--project`, which reads following words as project names. Remove the scratch file after the run.
+
+```sh
+.agents/skills/verify-clay-island/run.mjs test e2e/scratch.spec.ts --project game
+```
 
 The default headless setup uses an 800 × 540 viewport, reduced motion, and SwiftShader for WebGL. Most existing specs enter at `/?lowfx=1`, select `Play now`, and wait for `Take photo` to become enabled. Use `/` for quality changes and `page.emulateMedia({ reducedMotion: 'no-preference' })` for motion-sensitive behavior. Follow the phone context in the game specs for touch input.
 

@@ -45,6 +45,7 @@ type RocketSlot = {
   material: THREE.MeshToonMaterial
   cue: FireworkLaunch | null
   age: number
+  height: number
   trailElapsed: number
   startX: number
   startZ: number
@@ -67,6 +68,8 @@ type FlashSlot = {
 }
 
 const ROCKET_SECONDS = 0.72
+// Leave room for the bursts when the celebration camera stays fixed.
+const REDUCED_MOTION_HEIGHT_SCALE = 0.55
 const TUBE_X = [-0.48, 0, 0.48] as const
 const TUBE_Z = 1.1
 const ANTICIPATION_START = 2.55
@@ -152,6 +155,7 @@ export class CelebrationFireworks {
         material,
         cue: null,
         age: 0,
+        height: 0,
         trailElapsed: 0,
         startX: 0,
         startZ: TUBE_Z,
@@ -206,6 +210,7 @@ export class CelebrationFireworks {
       const tubeIndex = this.nextLaunch % TUBE_X.length
       slot.cue = launch
       slot.age = 0
+      slot.height = this.options.reducedMotion() ? launch.height * REDUCED_MOTION_HEIGHT_SCALE : launch.height
       slot.trailElapsed = 0
       slot.startX = TUBE_X[tubeIndex]!
       slot.startZ = TUBE_Z
@@ -226,7 +231,7 @@ export class CelebrationFireworks {
       const progress = Math.min(1, slot.age / ROCKET_SECONDS)
       const outward = 1 - (1 - progress) ** 3
       slot.mesh.position.x = THREE.MathUtils.lerp(slot.startX, launch.x, outward)
-      slot.mesh.position.y = 0.55 + launch.height * progress
+      slot.mesh.position.y = 0.55 + slot.height * progress
       slot.mesh.position.z = THREE.MathUtils.lerp(slot.startZ, launch.z, outward)
       slot.trailElapsed += delta
       const trailStep = this.options.reducedMotion() ? 0.18 : this.options.lowFx ? 0.12 : 0.07

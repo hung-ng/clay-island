@@ -1,5 +1,8 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
+import { islandFraming } from '../camera/policy'
+import { createInitialWorldBlueprint } from '../world/blueprint'
+import { islandSurfaceY } from '../world/island'
 import { CelebrationFireworks, FIREWORK_LAUNCHES, type CelebrationSoundCue } from './fireworks'
 
 vi.mock('../fx/clayMaterial', () => ({
@@ -70,6 +73,41 @@ describe('CelebrationFireworks', () => {
     expect(subject.launchedCount).toBe(18)
     expect(cues).not.toContain('crackle')
     expect(subject.activeParticleCount).toBeLessThanOrEqual(subject.poolCapacity)
+  })
+
+  it.each([
+    { width: 800, height: 540, bottom: 120 },
+    { width: 390, height: 844, bottom: 140 },
+  ])('leaves room above reduced-motion bursts at $width × $height', ({ width, height, bottom }) => {
+    const { home, homeLens } = islandFraming(width, height, 64, bottom)
+    const camera = new THREE.PerspectiveCamera(homeLens.fov, width / height, 0.1, 200)
+    camera.setViewOffset(width, height, 0, homeLens.offsetY, width, height)
+    camera.position.copy(home.position)
+    camera.lookAt(home.target.x, home.target.y, home.target.z)
+    camera.updateMatrixWorld()
+
+    const campfire = createInitialWorldBlueprint().props.find(prop => prop.kind === 'campfire')!
+    const { x, z } = campfire
+    const subject = new CelebrationFireworks(new THREE.Group(), {
+      lowFx: true,
+      reducedMotion: () => true,
+    })
+    subject.begin({ x, y: islandSurfaceY(x, z), z })
+    const flashes = subject.group.children.filter(child =>
+      child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial,
+    )
+    const position = new THREE.Vector3()
+    let highestBurst = -Infinity
+    for (let elapsed = 0; elapsed < 13.9; elapsed += 0.05) {
+      subject.update(0.05)
+      for (const flash of flashes) {
+        if (!flash.visible) continue
+        highestBurst = Math.max(highestBurst, flash.getWorldPosition(position).project(camera).y)
+      }
+    }
+    expect(highestBurst).toBeGreaterThan(0)
+    expect(highestBurst).toBeLessThan(0.85)
+    subject.dispose()
   })
 
   it('replays with the same launch count and cue sequence', () => {
