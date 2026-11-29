@@ -5,6 +5,7 @@
 // CLAY_RESOLUTION=1 grows the viewport, then shrinks it to check recovery.
 // CLAY_FIXED_RESOLUTION=1 locks the ceiling for a control run.
 // CLAY_STRESS_WIDTH and CLAY_STRESS_HEIGHT override the 2560 × 1600 viewport.
+// CLAY_STRESS_SECONDS extends the load before the final three-second sample.
 // CLAY_CLOSE_VIEW=1 adds a close zoom sample for the tilt-shift pass.
 // CLAY_SOAK_SECONDS=630 adds a sustained session with casts at different targets.
 // CLAY_DIST can point to an already-built baseline. CLAY_GPU_SYNC=1 times GPU completion.
@@ -31,6 +32,7 @@ const stressViewport = {
   width: Number(process.env.CLAY_STRESS_WIDTH ?? 2560),
   height: Number(process.env.CLAY_STRESS_HEIGHT ?? 1600),
 }
+const stressSeconds = Number(process.env.CLAY_STRESS_SECONDS ?? 6.5)
 const soakSeconds = Number(process.env.CLAY_SOAK_SECONDS ?? 0)
 const viewport = session ? { width: 1440, height: 900 } : { width: 800, height: 540 }
 const outDir = process.env.CLAY_DIST ?? 'dist'
@@ -86,6 +88,7 @@ try {
       ...(gpuFrames.length > 0 && { gpuMs: stats(gpuFrames, 11) }),
       longFrames: frames.filter(frame => frame[1] > 33).length,
       ...(Number.isFinite(last[12]) && { pixelRatios: [...new Set(frames.map(frame => frame[12]))] }),
+      ...(Number.isFinite(last[13]) && { shadowMapSizes: [...new Set(frames.map(frame => frame[13]))] }),
       calls: stats(frames, 3),
       triangles: stats(frames, 4),
       memory: {
@@ -130,7 +133,7 @@ try {
     await sample('Small viewport')
     const loadStart = await now()
     await page.setViewportSize(stressViewport)
-    await page.waitForTimeout(6500)
+    await page.waitForTimeout(stressSeconds * 1000)
     const steady = await now()
     await page.waitForTimeout(3000)
     const lightStart = await now()
@@ -143,8 +146,8 @@ try {
     await page.waitForTimeout(3000)
     resolutionChanges = await page.evaluate(start => {
       const frames = window.clayFrameProbe.frames.filter(frame => frame[0] >= start)
-      return frames.filter((frame, i) => frame[12] !== frames[i - 1]?.[12])
-        .map(frame => ({ at: frame[0] - start, ratio: frame[12] }))
+      return frames.filter((frame, i) => frame[12] !== frames[i - 1]?.[12] || frame[13] !== frames[i - 1]?.[13])
+        .map(frame => ({ at: frame[0] - start, ratio: frame[12], shadowMapSize: frame[13] }))
     }, loadStart)
     console.log('Resolution changes', resolutionChanges)
     const firstChange = resolutionChanges[1]

@@ -653,7 +653,7 @@ const loop = new GameLoop(
       else sceneBundle.pauseResolution()
       frameProbe?.beforeDraw()
       draw()
-      frameProbe?.afterDraw()
+      frameProbe?.afterDraw(sceneBundle.getShadowMapSize())
       if (restoring) {
         sceneBundle.warmShaders(scene, !island.group.visible)
       } else if (rendererState === 'loading' && flow.phase === 'prologue') {

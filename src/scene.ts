@@ -16,7 +16,7 @@ import type { DayParams } from './core/dayClock'
 import { RNG } from './core/rng'
 import { clayMaterial } from './fx/clayMaterial'
 import { VisualQualityController } from './fx/quality'
-import { ResolutionScale } from './fx/resolution'
+import { FULL_SHADOW_MAP_SIZE, ResolutionScale } from './fx/resolution'
 import { wobble } from './fx/wobble'
 import { PALETTE } from './ui/tokens'
 
@@ -99,7 +99,7 @@ type SceneOptions = {
 }
 
 export function createScene(options: SceneOptions) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true })
+  const renderer = new THREE.WebGLRenderer({ antialias: !options.lowFx })
   let lowFx = options.lowFx || !renderer.extensions.has('EXT_color_buffer_float')
 
   const resolutionCeiling = () => Math.min(devicePixelRatio, 1.5)
@@ -193,8 +193,9 @@ export function createScene(options: SceneOptions) {
   const key = new THREE.DirectionalLight(PALETTE.keyLight, 3.2)
   key.position.set(18, 24, 10)
   key.castShadow = true
-  key.shadow.mapSize.set(2048, 2048)
-  key.shadow.radius = 5
+  key.shadow.mapSize.setScalar(FULL_SHADOW_MAP_SIZE)
+  const fullShadowRadius = 5
+  key.shadow.radius = fullShadowRadius
   key.shadow.blurSamples = 16
   key.shadow.camera.left = -18
   key.shadow.camera.right = 18
@@ -334,11 +335,21 @@ export function createScene(options: SceneOptions) {
     lastFrame = timestamp
 
     const ratio = scaledPixelRatio()
-    if (ratio === renderer.getPixelRatio()) return
-    renderer.setPixelRatio(ratio)
-    resizeEffects(innerWidth, innerHeight)
-    // Ignore the frame interval that crosses the buffer reallocation.
-    pauseResolution()
+    if (ratio !== renderer.getPixelRatio()) {
+      renderer.setPixelRatio(ratio)
+      resizeEffects(innerWidth, innerHeight)
+    } else {
+      const size = resolution?.shadowMapSize ?? FULL_SHADOW_MAP_SIZE
+      const shadow = key.shadow
+      if (size === shadow.mapSize.x) return
+      shadow.mapSize.setScalar(size)
+      shadow.radius = fullShadowRadius * size / FULL_SHADOW_MAP_SIZE
+      // Three reallocates both targets on the next shadow pass, before drawing the scene.
+      shadow.map?.setSize(size, size)
+      shadow.mapPass?.setSize(size, size)
+    }
+    // Ignore the frame interval that crosses a target reallocation.
+    lastFrame = undefined
   }
 
   const quality = new VisualQualityController(tilt, grain, lowFx)
@@ -411,5 +422,6 @@ export function createScene(options: SceneOptions) {
     scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resize, resizeEffects, lowFx,
     frameIsland, setHomeFramingProgress, getFraming: () => framing, warmShaders,
     startResolutionScaling, pauseResolution, updateResolution,
+    getShadowMapSize: () => renderer.shadowMap.enabled ? key.shadow.map?.width ?? 0 : 0,
   }
 }

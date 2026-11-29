@@ -47,13 +47,13 @@ export function createFrameProbe(renderer: WebGLRenderer) {
       }
       started = performance.now()
     },
-    afterDraw() {
+    afterDraw(shadowMapSize: number) {
       if (forceGpuSync) gl.finish()
       const now = performance.now()
       const frame = [
         now, now - last, now - started, info.render.calls, info.render.triangles,
         info.memory.geometries, info.memory.textures, info.programs?.length ?? 0, state.links,
-        simMs, started - renderStarted, NaN, renderer.getPixelRatio(),
+        simMs, started - renderStarted, NaN, renderer.getPixelRatio(), shadowMapSize,
       ]
       if (gpuTimer && query) {
         gl.endQuery(gpuTimer.TIME_ELAPSED_EXT)
