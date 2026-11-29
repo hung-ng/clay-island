@@ -250,8 +250,9 @@ export function createScene(options: SceneOptions) {
     }
   }
 
-  // Three specializes programs by the number of visible lights. Reserve room
-  // for the three closest fires, both impact flashes and the fireworks light.
+  // Three specializes programs by the number of visible lights. Keep a slot
+  // for the prologue campfire. Gameplay can also have three fires, two impact
+  // flashes and the fireworks light in view at once.
   const spareLights = new THREE.Group()
   for (let i = 0; i < 6; i++) {
     const light = new THREE.PointLight(0xffffff, 0, 1)
@@ -264,17 +265,15 @@ export function createScene(options: SceneOptions) {
   function draw(gameplayLighting: boolean): void {
     if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost')
     spareLights.visible = false
-    if (gameplayLighting) {
-      let activeLights = 0
-      scene.traverseVisible(object => {
-        if (object instanceof THREE.PointLight && object.layers.test(camera.layers)) activeLights++
-      })
-      const budget = lowFx ? 4 : spareLights.children.length
-      for (const [index, light] of spareLights.children.entries()) {
-        light.visible = index < budget - activeLights
-      }
-      spareLights.visible = activeLights < budget
+    let activeLights = 0
+    scene.traverseVisible(object => {
+      if (object instanceof THREE.PointLight && object.layers.test(camera.layers)) activeLights++
+    })
+    const budget = gameplayLighting ? (lowFx ? 4 : spareLights.children.length) : 1
+    for (const [index, light] of spareLights.children.entries()) {
+      light.visible = index < budget - activeLights
     }
+    spareLights.visible = activeLights < budget
     if (composer) {
       try {
         composer.render()
