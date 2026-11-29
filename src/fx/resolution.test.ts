@@ -20,13 +20,19 @@ describe('display cadence', () => {
 })
 
 describe('adaptive resolution', () => {
-  it.each([60, 120, 144])('steps down only after sustained misses at %i Hz', hz => {
-    const interval = 1000 / hz
-    const scale = new ResolutionScale(interval)
+  it.each([30, 60, 120, 144])('steps down only after sustained misses at %i Hz', hz => {
+    const scale = new ResolutionScale(1000 / hz)
+    const interval = Math.max(1000 / hz, 1000 / 60)
     advance(scale, interval * 2, 900)
     expect(scale.ratio).toBe(1)
     advance(scale, interval * 2, 200)
     expect(scale.ratio).toBe(0.85)
+  })
+
+  it.each([90, 120, 144, 240])('keeps full resolution at a steady 60 fps on a %i Hz display', hz => {
+    const scale = new ResolutionScale(1000 / hz)
+    advance(scale, 1000 / 60, 20000)
+    expect(scale.ratio).toBe(1)
   })
 
   it('responds to sustained near misses without waiting for a whole refresh to be lost', () => {

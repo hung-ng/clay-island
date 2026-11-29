@@ -3,6 +3,9 @@ const WINDOW_MS = 1000
 const MIN_RESIZE_INTERVAL_MS = 1500
 const RECOVERY_MS = 6000
 const RETRY_MS = 18000
+// Steady 60 fps already feels smooth. On faster displays, don't trade
+// visible resolution for frame rates above that.
+const SLOWEST_BUDGET_MS = 1000 / 60
 
 export function detectRefreshInterval(samples: readonly number[]): number | null {
   const intervals = samples.filter(ms => ms >= 2 && ms <= 50).sort((a, b) => a - b)
@@ -20,8 +23,11 @@ export class ResolutionScale {
   private sinceResize = Infinity
   private lastStep: 'up' | 'down' | null = null
   private recoveryMs = RECOVERY_MS
+  private readonly budget: number
 
-  constructor(readonly refreshInterval: number) {}
+  constructor(readonly refreshInterval: number) {
+    this.budget = Math.max(refreshInterval, SLOWEST_BUDGET_MS)
+  }
 
   get ratio(): number { return LEVELS[this.level]! }
 
@@ -33,14 +39,14 @@ export class ResolutionScale {
   sample(interval: number): void {
     if (!Number.isFinite(interval) || interval <= 0) return
     // One stall can contribute at most three refreshes of evidence.
-    const elapsed = Math.min(interval, this.refreshInterval * 3)
+    const elapsed = Math.min(interval, this.budget * 3)
     this.sinceResize += elapsed
     this.elapsed += elapsed
     this.frames++
-    if (interval > this.refreshInterval * 1.2) this.late++
+    if (interval > this.budget * 1.2) this.late++
     if (this.elapsed < WINDOW_MS) return
 
-    const average = this.elapsed / this.frames / this.refreshInterval
+    const average = this.elapsed / this.frames / this.budget
     const lateFraction = this.late / this.frames
     const overloaded = average >= 1.15 && lateFraction >= 0.15
     const healthy = average <= 1.04 && lateFraction <= 0.1
