@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
   BlendFunction,
   BloomEffect,
@@ -62,6 +63,13 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   outputColor = vec4(min(inputColor.rgb, vec3(${ceiling.toFixed(1)})), inputColor.a);
 }
 `)
+  }
+}
+
+class CameraTiltShift extends TiltShiftEffect {
+  override update(renderer: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget, dt: number): void {
+    // At close orbit distances the blend opacity is exactly zero.
+    if (this.blendMode.opacity.value > 0) super.update(renderer, input, dt)
   }
 }
 
@@ -139,26 +147,27 @@ export function createScene(options: SceneOptions) {
   const cloudGroup = new THREE.Group()
   const cloudMaterial = clayMaterial(PALETTE.cloud, { flat: true })
   const cloudRng = new RNG(31)
-  const clouds: THREE.Group[] = []
+  const clouds: THREE.Mesh[] = []
   const cloudCasters: THREE.Mesh[] = []
   let cloudsCastShadows = true
   const addCloud = (angle: number, radius: number, y: number, scale: number, castShadow: boolean): void => {
-    const cloud = new THREE.Group()
     const pieces = cloudRng.int(3, 5)
+    const geometryParts: THREE.BufferGeometry[] = []
     for (let j = 0; j < pieces; j++) {
       const puffRadius = cloudRng.range(0.8, 1.5)
       const geometry = wobble(new THREE.SphereGeometry(puffRadius, 16, 12), cloudRng, 0.1)
-      const puff = new THREE.Mesh(geometry, cloudMaterial)
-      puff.position.set(
-        (j - (pieces - 1) * 0.5) * cloudRng.range(1, 1.5),
-        cloudRng.range(-0.35, 0.45),
-        cloudRng.range(-0.7, 0.7),
-      )
-      puff.scale.y = cloudRng.range(0.65, 0.9)
-      puff.castShadow = castShadow
-      if (castShadow) cloudCasters.push(puff)
-      cloud.add(puff)
+      const x = (j - (pieces - 1) * 0.5) * cloudRng.range(1, 1.5)
+      const y = cloudRng.range(-0.35, 0.45)
+      const z = cloudRng.range(-0.7, 0.7)
+      geometry.scale(1, cloudRng.range(0.65, 0.9), 1)
+      geometry.translate(x, y, z)
+      geometryParts.push(geometry)
     }
+    // Each cloud drifts as a unit, and all of its puffs use the same material.
+    const cloud = new THREE.Mesh(mergeGeometries(geometryParts), cloudMaterial)
+    for (const geometry of geometryParts) geometry.dispose()
+    cloud.castShadow = castShadow
+    if (castShadow) cloudCasters.push(cloud)
     cloud.scale.setScalar(scale)
     cloud.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius)
     cloud.rotation.y = -angle
@@ -214,6 +223,11 @@ export function createScene(options: SceneOptions) {
         frameBufferType: THREE.HalfFloatType,
         multisampling: Math.min(4, renderer.capabilities.maxSamples),
       })
+      // Only the geometry pass needs multisampled color and depth. The HDR
+      // clamp writes a fullscreen triangle to the other buffer.
+      composer.inputBuffer.resolveDepthBuffer = false
+      composer.outputBuffer.samples = 0
+      composer.outputBuffer.depthBuffer = false
       composer.addPass(new RenderPass(scene, camera))
       composer.addPass(new EffectPass(camera, new HdrClampEffect(4)))
       const bloom = new BloomEffect({
@@ -223,7 +237,7 @@ export function createScene(options: SceneOptions) {
         intensity: 1.15,
         radius: 0.7,
       })
-      tilt = new TiltShiftEffect({ focusArea: 0.5, feather: 0.32 })
+      tilt = new CameraTiltShift({ focusArea: 0.5, feather: 0.32 })
       tilt.blendMode.opacity.value = 0.32
       const vignette = new VignetteEffect({ darkness: 0.5, offset: 0.32 })
       grain = new HeldNoiseEffect()
