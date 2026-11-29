@@ -89,8 +89,7 @@ export type CaptureRenderer = {
   canvas: PostcardImageSource
   size(): { width: number; height: number }
   pixelRatio(): number
-  setPixelRatio(value: number): void
-  setSize(width: number, height: number): void
+  setDrawingBufferSize(width: number, height: number, pixelRatio: number): void
   maxCaptureSize?(): number
 }
 
@@ -139,8 +138,7 @@ export function createPhotoCapture(options: PhotoCaptureOptions): { capture(): v
     const kind = options.kind()
     let source: PhotoCanvas
     try {
-      options.renderer.setPixelRatio(1)
-      options.renderer.setSize(width, height)
+      options.renderer.setDrawingBufferSize(width, height, 1)
       options.composer?.setSize(width, height)
       // Render and read back in the same task so preserveDrawingBuffer stays off.
       options.renderFrame()
@@ -152,8 +150,7 @@ export function createPhotoCapture(options: PhotoCaptureOptions): { capture(): v
       options.announce('Photo failed')
       return
     } finally {
-      options.renderer.setPixelRatio(previousRatio)
-      options.renderer.setSize(previous.width, previous.height)
+      options.renderer.setDrawingBufferSize(previous.width, previous.height, previousRatio)
       options.composer?.setSize(previous.width, previous.height)
     }
     let released = false

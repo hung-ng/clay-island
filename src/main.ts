@@ -270,8 +270,7 @@ const photoCapture = createPhotoCapture({
       return { width: size.x, height: size.y }
     },
     pixelRatio: () => renderer.getPixelRatio(),
-    setPixelRatio: value => renderer.setPixelRatio(value),
-    setSize: (width, height) => renderer.setSize(width, height, false),
+    setDrawingBufferSize: (width, height, ratio) => renderer.setDrawingBufferSize(width, height, ratio),
     maxCaptureSize: () => {
       const gl = renderer.getContext()
       return Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))

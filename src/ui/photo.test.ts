@@ -99,16 +99,14 @@ describe('composePostcard', () => {
 })
 
 function stubRenderer(width: number, height: number) {
-  const sizes: { width: number; height: number }[] = []
-  const ratios: number[] = []
+  const sizes: { width: number; height: number; ratio: number }[] = []
   const renderer: CaptureRenderer = {
     canvas: { width, height },
     size: () => ({ width, height }),
     pixelRatio: () => 1.5,
-    setPixelRatio: value => { ratios.push(value) },
-    setSize: (w, h) => { sizes.push({ width: w, height: h }) },
+    setDrawingBufferSize: (width, height, ratio) => { sizes.push({ width, height, ratio }) },
   }
-  return { renderer, sizes, ratios }
+  return { renderer, sizes }
 }
 
 type StubCanvas = PhotoCanvas & { context: StubContext }
@@ -129,7 +127,7 @@ function captureHarness(overrides: {
   renderFrame?(): void
   openPreview?(photo: CapturedPhoto): void
 }) {
-  const { renderer, sizes, ratios } = stubRenderer(overrides.size?.width ?? 1280, overrides.size?.height ?? 720)
+  const { renderer, sizes } = stubRenderer(overrides.size?.width ?? 1280, overrides.size?.height ?? 720)
   const composerSizes: { width: number; height: number }[] = []
   const messages: string[] = []
   const previews: CapturedPhoto[] = []
@@ -154,7 +152,6 @@ function captureHarness(overrides: {
   return {
     capture,
     sizes,
-    ratios,
     composerSizes,
     previews,
     canvases,
@@ -169,10 +166,9 @@ describe('createPhotoCapture', () => {
     const harness = captureHarness({})
     harness.capture.capture()
     expect(harness.renderedCount()).toBe(1)
-    expect(harness.ratios).toEqual([1, 1.5])
     expect(harness.sizes).toEqual([
-      { width: 2560, height: 1440 },
-      { width: 1280, height: 720 },
+      { width: 2560, height: 1440, ratio: 1 },
+      { width: 1280, height: 720, ratio: 1.5 },
     ])
     expect(harness.composerSizes).toEqual([
       { width: 2560, height: 1440 },
@@ -201,10 +197,9 @@ describe('createPhotoCapture', () => {
     const harness = captureHarness({ renderFrame: () => { throw new Error('context lost') } })
     harness.capture.capture()
     expect(harness.sizes).toEqual([
-      { width: 2560, height: 1440 },
-      { width: 1280, height: 720 },
+      { width: 2560, height: 1440, ratio: 1 },
+      { width: 1280, height: 720, ratio: 1.5 },
     ])
-    expect(harness.ratios).toEqual([1, 1.5])
     expect(harness.previews).toEqual([])
     expect(harness.messages).toEqual(['Photo failed'])
     expect(harness.capturedCount()).toBe(0)
