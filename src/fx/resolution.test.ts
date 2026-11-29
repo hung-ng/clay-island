@@ -184,6 +184,25 @@ describe('adaptive resolution', () => {
     expect(scale.shadowMapSize).toBe(512)
   })
 
+  it.each([300, 600, 900, 1200])('still reaches the floor and small shadows at a steady %i ms per frame', ms => {
+    const scale = new ResolutionScale(1000 / 60)
+    advance(scale, ms, 120000)
+    expect(scale.ratio).toBe(0.6)
+    expect(scale.shadowMapSize).toBe(1024)
+  })
+
+  it.each([300, 950, 5000])('holds its level after one %i ms stall followed by late frames', stall => {
+    // Vary where the stall lands inside the sample window.
+    for (let phase = 0; phase < 60; phase++) {
+      const scale = new ResolutionScale(1000 / 60)
+      advance(scale, 1000 / 60, 2000 + phase * 17)
+      scale.sample(stall)
+      for (let i = 0; i < 4; i++) scale.sample(24)
+      advance(scale, 1000 / 60, 2000)
+      expect(scale.ratio).toBe(1)
+    }
+  })
+
   it('cannot use one long stall to spend the shadow hold or the recovery wait', () => {
     const scale = new ResolutionScale(1000 / 60, true, 0.5)
     scale.sample(7500)

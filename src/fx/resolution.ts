@@ -5,6 +5,9 @@ const REDUCED_DPR_FLOOR = 0.625
 export const FULL_SHADOW_MAP_SIZE = 2048
 export const REDUCED_SHADOW_MAP_SIZE = 1024
 const WINDOW_MS = 1000
+// A frame fills at most a tenth of a window, so one stall cannot decide it.
+// Windows follow real time down to 10 fps and still close below that.
+const MAX_FRAME_EVIDENCE_MS = WINDOW_MS / 10
 const MIN_STEP_INTERVAL_MS = 1500
 const SHADOW_OVERLOAD_MS = 3000
 const RECOVERY_MS = 6000
@@ -33,6 +36,7 @@ export class ResolutionScale {
   private level = 0
   private elapsed = 0
   private windowMs = 0
+  private wallMs = 0
   private frames = 0
   private late = 0
   private healthyMs = 0
@@ -75,15 +79,12 @@ export class ResolutionScale {
 
   sample(interval: number): void {
     if (!Number.isFinite(interval) || interval <= 0) return
-    // Score frame quality with capped intervals, but count wall time for the holds.
+    // Score frame quality with capped intervals. The shadow hold counts wall
+    // time, with each frame limited to one window so a stall cannot spend it.
     const elapsed = Math.min(interval, this.budget * 3)
     this.sinceStep += interval
-    // A gap that already spans a window breaks the run of consecutive evidence.
-    if (interval >= WINDOW_MS) {
-      this.resetWindow()
-      return
-    }
-    this.windowMs += interval
+    this.windowMs += Math.min(interval, MAX_FRAME_EVIDENCE_MS)
+    this.wallMs += Math.min(interval, WINDOW_MS)
     this.elapsed += elapsed
     this.frames++
     if (interval > this.budget * 1.2) this.late++
@@ -91,13 +92,12 @@ export class ResolutionScale {
 
     const average = this.elapsed / this.frames / this.budget
     const lateFraction = this.late / this.frames
-    // A single stalled callback can close a window but cannot establish overload.
-    const overloaded = this.late >= 3 && average >= 1.15 && lateFraction >= 0.15
+    const overloaded = average >= 1.15 && lateFraction >= 0.15
     const healthy = average <= 1.04 && lateFraction <= 0.1
     const atFloor = this.level === this.levels.length - 1
     this.healthyMs = healthy ? this.healthyMs + this.elapsed : 0
     this.shadowOverloadMs = overloaded && atFloor && !this.smallShadows
-      ? this.shadowOverloadMs + this.windowMs : 0
+      ? this.shadowOverloadMs + this.wallMs : 0
     this.clearSamples()
 
     if (this.sinceStep < MIN_STEP_INTERVAL_MS) return
@@ -123,6 +123,7 @@ export class ResolutionScale {
   private clearSamples(): void {
     this.elapsed = 0
     this.windowMs = 0
+    this.wallMs = 0
     this.frames = 0
     this.late = 0
   }
