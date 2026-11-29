@@ -38,7 +38,6 @@ function ringMesh(
   radius: number,
   stoneRadius: number,
   rng: RNG,
-  lowFx: boolean,
 ): THREE.InstancedMesh {
   const geometry = wobble(new THREE.SphereGeometry(stoneRadius, 10, 8), rng, 0.035)
   const stones = new THREE.InstancedMesh(geometry, clayMaterial(PALETTE.stone), count)
@@ -49,7 +48,6 @@ function ringMesh(
     stones.setMatrixAt(i, matrix)
   }
   stones.instanceMatrix.needsUpdate = true
-  setShadow(stones, lowFx)
   return stones
 }
 
@@ -939,7 +937,7 @@ export class Hut {
     public state: HutState,
     y: number,
     rng: RNG,
-    lowFx = false,
+    private readonly lowFx = false,
   ) {
     this.progress = state === 'built' ? 1 : 0
     this.group.position.set(x, y, z)
@@ -1002,7 +1000,8 @@ export class Hut {
 
     this.charring = new Charring([baseMaterial, doorMaterial, frameMaterial, knobMaterial])
 
-    this.siteStones = ringMesh(5, 0.82, 0.22, rng, lowFx)
+    this.siteStones = ringMesh(5, 0.82, 0.22, rng)
+    this.siteStones.name = 'hut-site-stones'
 
     for (let i = 0; i < 3; i++) {
       const material = clayMaterial(PALETTE.stone)
@@ -1132,6 +1131,7 @@ export class Hut {
       || this.state === 'building'
       || this.state === 'ruin'
       || this.state === 'abandoned'
+    this.siteStones.castShadow = !this.lowFx || this.siteStones.visible
     for (const blob of this.smoke) blob.visible = this.state === 'built'
 
     const scale = this.state === 'building' ? Math.max(this.progress, 0.01) : 1
@@ -1165,12 +1165,12 @@ export class Campfire {
     public z: number,
     y: number,
     rng: RNG,
-    lowFx = false,
+    private readonly lowFx = false,
     public state: CampfireState = 'lit',
   ) {
     this.progress = state === 'site' || state === 'building' ? 0 : 1
     this.group.position.set(x, y, z)
-    this.stones = ringMesh(6, 0.7, 0.19, rng, lowFx)
+    this.stones = ringMesh(6, 0.7, 0.19, rng)
     this.stones.name = 'campfire-stones'
     this.group.add(this.stones)
 
@@ -1345,6 +1345,7 @@ export class Campfire {
     const logsVisible = this.state !== 'site'
     const logScale = this.state === 'building' ? Math.max(this.progress, 0.01) : 1
     this.stones.visible = true
+    this.stones.castShadow = !this.lowFx || this.state === 'site' || this.state === 'building'
     for (const log of this.logs) {
       log.visible = logsVisible
       log.scale.setScalar(logScale)

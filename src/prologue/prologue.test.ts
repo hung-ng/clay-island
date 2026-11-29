@@ -215,22 +215,26 @@ describe('PrologueSet', () => {
     set.dispose()
   })
 
-  it('matches the reduced-quality villager blob-shadow presentation', () => {
+  it('matches visible Reduced villager shadow casters at handoff', () => {
     const blueprint = createInitialWorldBlueprint(7)
     const gameplay = buildInitialWorld(blueprint, true)
     const prologue = new PrologueSet(blueprint, true, false)
     prologue.seekFinal()
 
-    const visibleDirectMeshes = (root: THREE.Object3D): THREE.Mesh[] =>
-      root.children.filter(child => child instanceof THREE.Mesh && child.visible) as THREE.Mesh[]
-    const gameplayShadows = visibleDirectMeshes(gameplay.world.villagers[0].group)
-    const prologueShadows = visibleDirectMeshes(prologue.actors[0].group)
+    function visibleCasters(root: THREE.Object3D) {
+      const casters: { name: string; transform: number[] }[] = []
+      root.traverseVisible(object => {
+        if (!(object instanceof THREE.Mesh) || !object.castShadow) return
+        object.updateMatrix()
+        casters.push({ name: object.name, transform: object.matrix.toArray() })
+      })
+      return casters
+    }
 
-    expect(prologueShadows.map(mesh => [
-      mesh.position.toArray(), mesh.rotation.x, mesh.scale.toArray(),
-    ])).toEqual(gameplayShadows.map(mesh => [
-      mesh.position.toArray(), mesh.rotation.x, mesh.scale.toArray(),
-    ]))
+    const gameplayCasters = gameplay.world.villagers.map(villager => visibleCasters(villager.group))
+    expect(gameplayCasters.length).toBeGreaterThan(0)
+    for (const casters of gameplayCasters) expect(casters).toHaveLength(6)
+    expect(prologue.actors.map(actor => visibleCasters(actor.group))).toEqual(gameplayCasters)
     prologue.dispose()
   })
 })

@@ -480,6 +480,29 @@ describe('Campfire construction', () => {
     expect(subject.group.getObjectByName('campfire-flame')?.visible).toBe(false)
   })
 
+  it.each([false, true])('keeps construction stone shadows in the right states with lowFx=%s', lowFx => {
+    const hut = new Hut('hut-stones', 0, 0, 'site', 0, new RNG(1), lowFx)
+    const fire = new Campfire(0, 0, 0, new RNG(1), lowFx, 'site')
+    const hutStones = hut.group.getObjectByName('hut-site-stones')!
+    const fireStones = fire.group.getObjectByName('campfire-stones')!
+    expect(hutStones.castShadow).toBe(true)
+    expect(fireStones.castShadow).toBe(true)
+
+    hut.setProgress(0.5)
+    fire.setConstructionProgress(0.5)
+    expect(hutStones.castShadow).toBe(true)
+    expect(fireStones.castShadow).toBe(true)
+
+    hut.setProgress(1)
+    fire.setConstructionProgress(1)
+    expect(hutStones.visible).toBe(false)
+    expect(fireStones.castShadow).toBe(!lowFx)
+
+    hut.setRuin()
+    expect(hutStones.visible).toBe(true)
+    expect(hutStones.castShadow).toBe(true)
+  })
+
   it('grows its logs continuously while building, then lights', () => {
     const subject = campfire('site')
 
