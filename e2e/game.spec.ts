@@ -23,7 +23,7 @@ test('can play from the opening title, unlock sound, and replay from Settings', 
   const play = page.getByRole('button', { name: 'Play now' })
   await expect(play).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Clay Island' })).toBeVisible()
-  expect(await page.locator('html').getAttribute('data-audio-state')).toBeNull()
+  await expect(page.locator('html')).toHaveAttribute('data-audio-state', 'suspended')
   await play.click()
   await expect(page.locator('html')).toHaveAttribute('data-audio-state', 'running')
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()

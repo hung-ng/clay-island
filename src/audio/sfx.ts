@@ -81,6 +81,7 @@ export class Sfx {
   private detachBus: (() => void) | null = null
   private readonly rng = new RNG(907)
   private mutedValue = false
+  private unlocked = false
   private birdTimer = 1.5
   private cricketTimer = 0.8
   private crackleTimer = 0
@@ -100,20 +101,30 @@ export class Sfx {
     }
   }
 
+  prepare(): void {
+    if (this.context) return
+    let context: AudioContext | undefined
+    try {
+      context = new AudioContext()
+      const master = context.createGain()
+      master.gain.value = this.mutedValue ? 0 : 0.72
+      master.connect(context.destination)
+      this.noiseBuffer = this.createNoiseBuffer(context)
+      this.context = context
+      this.master = master
+    } catch {
+      void context?.close().catch(() => {})
+    }
+  }
+
   async unlock(): Promise<boolean> {
     try {
-      if (!this.context) {
-        const context = new AudioContext()
-        const master = context.createGain()
-        master.gain.value = this.mutedValue ? 0 : 0.72
-        master.connect(context.destination)
-        this.noiseBuffer = this.createNoiseBuffer(context)
-        this.context = context
-        this.master = master
-      }
+      this.prepare()
       const context = this.context
+      if (!context) return false
       if (context.state !== 'running') await context.resume()
       if (this.context !== context || context.state !== 'running') return false
+      this.unlocked = true
       if (!this.ambientGain) this.startAmbient()
       return true
     } catch {
@@ -235,12 +246,13 @@ export class Sfx {
     this.master?.disconnect()
     void this.context?.close()
     this.context = null
+    this.unlocked = false
     this.master = null
     this.ambientGain = null
   }
 
   private ready(): { context: AudioContext; master: GainNode } | null {
-    return this.context?.state === 'running' && this.master
+    return this.unlocked && this.context?.state === 'running' && this.master
       ? { context: this.context, master: this.master }
       : null
   }

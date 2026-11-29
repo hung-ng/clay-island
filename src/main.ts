@@ -236,6 +236,7 @@ document.addEventListener('keydown', event => {
 })
 
 const sfx = new Sfx({ storage })
+sfx.prepare()
 const soundGesture = new AbortController()
 const unlockSound = (event: Event): void => {
   if (!event.isTrusted) return
