@@ -1,7 +1,7 @@
 import type { WebGLRenderer } from 'three'
 import { spawnVillagers } from '../villagers/villager'
 import type { World } from '../world/world'
-import { RNG } from './rng'
+import { RNG } from '../core/rng'
 
 export function createFrameProbe(renderer: WebGLRenderer) {
   const gl = renderer.getContext() as WebGL2RenderingContext

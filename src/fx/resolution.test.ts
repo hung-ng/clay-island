@@ -90,6 +90,23 @@ describe('adaptive resolution', () => {
     expect(scale.ratio).toBe(1)
   })
 
+  it('uses the longer wait for one retry only', () => {
+    const scale = new ResolutionScale(1000 / 60)
+    advance(scale, 34, 6000)
+    advance(scale, 34, 2000)
+    expect(scale.ratio).toBe(0.6)
+    advance(scale, 16.666, 7000)
+    expect(scale.ratio).toBe(0.72)
+    advance(scale, 34, 2100)
+    expect(scale.ratio).toBe(0.6)
+    advance(scale, 16.666, 12000)
+    expect(scale.ratio).toBe(0.6)
+    advance(scale, 16.666, 7000)
+    expect(scale.ratio).toBe(0.72)
+    advance(scale, 16.666, 7000)
+    expect(scale.ratio).toBe(0.85)
+  })
+
   it('discards partial evidence on pause without changing the level', () => {
     const scale = new ResolutionScale(1000 / 60)
     advance(scale, 34, 800)

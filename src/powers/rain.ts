@@ -232,17 +232,19 @@ export class Rain implements Power {
   })
 
   warmShaders(compile: (group: THREE.Group) => void): void {
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
-    const drops = new THREE.InstancedMesh(geometry, this.dropMaterial, 0)
-    const ripples = new THREE.InstancedMesh(geometry, this.rippleMaterial, 0)
+    // Match the live geometry attributes, which select the shader variant.
+    const dropGeometry = new THREE.SphereGeometry(0.06, 7, 5)
+    const rippleGeometry = new THREE.RingGeometry(0.08, 0.12, 16)
+    const drops = new THREE.InstancedMesh(dropGeometry, this.dropMaterial, 0)
+    const ripples = new THREE.InstancedMesh(rippleGeometry, this.rippleMaterial, 0)
     const group = new THREE.Group().add(drops, ripples)
     try {
       compile(group)
     } finally {
       drops.dispose()
       ripples.dispose()
-      geometry.dispose()
+      dropGeometry.dispose()
+      rippleGeometry.dispose()
     }
   }
 

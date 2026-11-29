@@ -311,7 +311,8 @@ export function createScene(options: SceneOptions) {
   let resolution: ResolutionScale | null = null
   let lastFrame: number | undefined
   function startResolutionScaling(refreshInterval: number | null): void {
-    if (composer && refreshInterval !== null) resolution = new ResolutionScale(refreshInterval)
+    // Without a usable cadence sample, judge frames against 60 fps.
+    if (composer) resolution = new ResolutionScale(refreshInterval ?? 1000 / 60)
   }
   function pauseResolution(): void {
     resolution?.resetWindow()

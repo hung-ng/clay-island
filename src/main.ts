@@ -22,7 +22,7 @@ import {
 } from './core/appFlow'
 import { createBackgroundTicker } from './core/backgroundTicker'
 import { DayClock, GOLDEN_T, sampleAt } from './core/dayClock'
-import { createFrameProbe, exposeSessionProbe } from './core/frameProbe'
+import { createFrameProbe, exposeSessionProbe } from './perf/frameProbe'
 import { GameLoop, QuantizedClock } from './core/loop'
 import { Preferences } from './core/preferences'
 import { RNG } from './core/rng'
@@ -633,7 +633,9 @@ const loop = new GameLoop(
     if (gameplayActive) targeting.update()
     quality.update(ambientDt, cameraController.distance(), reducedMotion())
     try {
-      if (!document.hidden && rendererState === 'ready' && !frozenGameplay) sceneBundle.updateResolution(timestamp)
+      if (!document.hidden && rendererState === 'ready' && !frozenGameplay && modalOwner === null) {
+        sceneBundle.updateResolution(timestamp)
+      }
       else sceneBundle.pauseResolution()
       frameProbe?.beforeDraw()
       draw()

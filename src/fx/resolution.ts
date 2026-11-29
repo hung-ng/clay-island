@@ -61,6 +61,8 @@ export class ResolutionScale {
     } else if (this.healthyMs >= this.recoveryMs && this.level > 0) {
       this.level--
       this.lastStep = 'up'
+      // A longer wait applies to one retry. A further miss re-arms it.
+      this.recoveryMs = RECOVERY_MS
     } else {
       return
     }
