@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 485 92" aria-hidden="true" focusable="false">
+  <defs>
+    <path id="clay-title-c" stroke-width="17" d="M44 24C31 11 13 23 13 44C13 64 29 74 44 62"/>
+    <path id="clay-title-first-l" stroke-width="15" d="M69 17C68 30 66 51 68 67"/>
+    <path id="clay-title-first-a" stroke-width="13" d="M115 41C106 32 92 38 90 50C87 65 102 74 113 62C120 55 118 46 115 41M118 38Q116 54 119 67"/>
+    <path id="clay-title-y" stroke-width="14" d="M140 38C141 48 143 62 154 62C163 62 168 52 171 42M172 38C169 55 170 72 152 79"/>
+    <path id="clay-title-i" stroke-width="16" d="M207 20 235 20M221 20Q219 42 221 65M207 66 235 65"/>
+    <path id="clay-title-s" stroke-width="11" d="M280 41C272 33 256 35 256 45C256 51 263 53 270 55C289 61 276 75 255 66"/>
+    <path id="clay-title-l" stroke-width="15" d="M303 17C302 35 300 54 302 68"/>
+    <path id="clay-title-a" stroke-width="13" d="M349 42C339 33 325 39 324 51C322 66 336 74 347 63C354 56 352 47 349 42M352 39Q350 56 353 68"/>
+    <path id="clay-title-n" stroke-width="15" d="M376 67Q377 52 375 39M377 51C384 37 392 36 403 37C412 38 415 47 415 56L415 67"/>
+    <path id="clay-title-d" stroke-width="14" d="M465 42C454 33 440 39 438 52C436 66 451 74 462 63C468 57 468 47 465 42M468 18Q466 44 468 68"/>
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g class="title-leaf" transform="rotate(-4 28 42)">
+      <use href="#clay-title-c" class="title-edge" y="4"/>
+      <use href="#clay-title-c" class="title-mid" y="2"/>
+      <use href="#clay-title-c" class="title-light" x="-.7" y="-.9"/>
+      <use href="#clay-title-c"/>
+    </g>
+    <g class="title-clay" transform="rotate(3 68 42)">
+      <use href="#clay-title-first-l" class="title-edge" y="4"/>
+      <use href="#clay-title-first-l" class="title-mid" y="2"/>
+      <use href="#clay-title-first-l" class="title-light" x="-.7" y="-.9"/>
+      <use href="#clay-title-first-l"/>
+    </g>
+    <g class="title-yellow" transform="rotate(-2 104 53)">
+      <use href="#clay-title-first-a" class="title-edge" y="4"/>
+      <use href="#clay-title-first-a" class="title-mid" y="2"/>
+      <use href="#clay-title-first-a" class="title-light" x="-.7" y="-.9"/>
+      <use href="#clay-title-first-a"/>
+    </g>
+    <g class="title-water" transform="rotate(3 155 54)">
+      <use href="#clay-title-y" class="title-edge" y="4"/>
+      <use href="#clay-title-y" class="title-mid" y="2"/>
+      <use href="#clay-title-y" class="title-light" x="-.7" y="-.9"/>
+      <use href="#clay-title-y"/>
+    </g>
+    <g transform="translate(3)">
+      <g class="title-leaf" transform="rotate(-2 221 42)">
+        <use href="#clay-title-i" class="title-edge" y="4"/>
+        <use href="#clay-title-i" class="title-mid" y="2"/>
+        <use href="#clay-title-i" class="title-light" x="-.7" y="-.9"/>
+        <use href="#clay-title-i"/>
+      </g>
+      <g class="title-clay" transform="rotate(2 268 52)">
+        <use href="#clay-title-s" class="title-edge" y="4"/>
+        <use href="#clay-title-s" class="title-mid" y="2"/>
+        <use href="#clay-title-s" class="title-light" x="-.7" y="-.9"/>
+        <use href="#clay-title-s"/>
+      </g>
+      <g class="title-yellow" transform="rotate(-2 302 43)">
+        <use href="#clay-title-l" class="title-edge" y="4"/>
+        <use href="#clay-title-l" class="title-mid" y="2"/>
+        <use href="#clay-title-l" class="title-light" x="-.7" y="-.9"/>
+        <use href="#clay-title-l"/>
+      </g>
+      <g class="title-water" transform="rotate(2 337 54)">
+        <use href="#clay-title-a" class="title-edge" y="4"/>
+        <use href="#clay-title-a" class="title-mid" y="2"/>
+        <use href="#clay-title-a" class="title-light" x="-.7" y="-.9"/>
+        <use href="#clay-title-a"/>
+      </g>
+      <g class="title-leaf" transform="rotate(-1 396 52)">
+        <use href="#clay-title-n" class="title-edge" y="4"/>
+        <use href="#clay-title-n" class="title-mid" y="2"/>
+        <use href="#clay-title-n" class="title-light" x="-.7" y="-.9"/>
+        <use href="#clay-title-n"/>
+      </g>
+      <g class="title-clay" transform="rotate(3 455 46)">
+        <use href="#clay-title-d" class="title-edge" y="4"/>
+        <use href="#clay-title-d" class="title-mid" y="2"/>
+        <use href="#clay-title-d" class="title-light" x="-.7" y="-.9"/>
+        <use href="#clay-title-d"/>
+      </g>
+      <g transform="translate(352.5 -14) scale(1.34)">
+        <path fill="color-mix(in srgb, var(--leaf) 56%, var(--ink))" d="M22 34Q33 31 44 34L43 37Q33 39 23 37Z"/>
+        <path fill="var(--skin)" d="M29 13C27 10 29 6 32 6C36 5 38 9 35 13L34 15H30Z"/>
+        <path fill="color-mix(in srgb, var(--terracotta) 58%, var(--ink))" d="M16 26C16 18 23 12 32 12C42 12 49 18 49 26C49 34 45 36 33 36C21 36 16 34 16 26Z"/>
+        <path fill="var(--terracotta)" d="M16 25C16 17 23 12 32 12C42 12 49 18 49 25C49 31 44 33 33 33C22 33 16 31 16 25Z"/>
+        <path fill="color-mix(in srgb, var(--terracotta) 63%, var(--skin))" d="M19 22C21 16 26 13 32 14C36 14 39 15 40 17C32 16 25 18 22 24C21 26 18 25 19 22Z"/>
+        <path fill="color-mix(in srgb, var(--terracotta) 57%, var(--ink))" d="M25 33V26C25 21 29 18 34 18C39 18 42 21 42 26V33Z"/>
+        <path fill="var(--ember)" d="M27 33V26C27 22 30 20 34 20C38 20 40 22 40 26V33Q34 34 27 33Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

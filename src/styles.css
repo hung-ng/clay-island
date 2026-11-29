@@ -86,42 +86,27 @@ body {
 }
 
 #title-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 0.32em;
+  width: min(100%, 690px, max(330px, 39.9vw));
   margin: 0;
-  font-family: ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif;
-  font-size: clamp(40px, 6vw, 104px);
-  font-weight: 900;
-  letter-spacing: 0.01em;
-  line-height: 1;
 }
 
-.title-word {
-  display: inline-flex;
-  gap: 0.035em;
+#title-heading svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* The hut's knob rises above the viewBox so it doesn't push the letters down. */
+  overflow: visible;
+  filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--ink) 36%, transparent));
 }
 
-.title-letter {
-  --clay: var(--terracotta);
-  display: inline-block;
-  color: var(--clay);
-  transform: translateY(var(--lift)) rotate(var(--tilt));
-  /* Stacked offsets read as a thick pressed slab; the last layer is its shadow. */
-  text-shadow:
-    -1px -1px 0 color-mix(in srgb, var(--clay) 62%, var(--cloud)),
-    0 1px 0 color-mix(in srgb, var(--clay) 88%, var(--ink)),
-    0 2px 0 color-mix(in srgb, var(--clay) 80%, var(--ink)),
-    0 3px 0 color-mix(in srgb, var(--clay) 74%, var(--ink)),
-    0 4px 0 color-mix(in srgb, var(--clay) 68%, var(--ink)),
-    0 5px 0 color-mix(in srgb, var(--clay) 62%, var(--ink)),
-    0 10px 14px color-mix(in srgb, var(--ink) 30%, transparent);
-}
-
-.title-letter[data-clay='1'] { --clay: var(--yellow); }
-.title-letter[data-clay='2'] { --clay: var(--water); }
-.title-letter[data-clay='3'] { --clay: var(--leaf); }
+#title-heading .title-clay { color: var(--terracotta); }
+#title-heading .title-yellow { color: var(--yellow); }
+#title-heading .title-water { color: var(--water); }
+#title-heading .title-leaf { color: var(--leaf); }
+#title-heading use { stroke: currentColor; }
+#title-heading .title-edge { stroke: color-mix(in srgb, currentColor 45%, var(--ink)); }
+#title-heading .title-mid { stroke: color-mix(in srgb, currentColor 72%, var(--ink)); }
+#title-heading .title-light { stroke: color-mix(in srgb, currentColor 72%, var(--cloud)); }
 
 #intro-play {
   position: fixed;
@@ -1924,7 +1909,7 @@ body {
   }
 
   #title-heading {
-    font-size: clamp(38px, 12vw, 56px);
+    width: min(100%, 82vw);
   }
 
   #intro-play {
