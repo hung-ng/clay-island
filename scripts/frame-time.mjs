@@ -2,6 +2,7 @@
 // node scripts/frame-time.mjs output/performance/before
 // CLAY_PROFILE=1 records a DevTools trace and CPU profile.
 // CLAY_SESSION=1 measures the natural prologue, camera, dialogs, and a 12-villager fixture.
+// CLAY_CLOSE_VIEW=1 adds a close zoom sample for the tilt-shift pass.
 // CLAY_SOAK_SECONDS=630 adds a sustained session with casts at different targets.
 // CLAY_DIST can point to an already-built baseline. CLAY_GPU_SYNC=1 times GPU completion.
 // CLAY_DPR=1 or CLAY_LOW_FX=1 can measure alternative rendering settings.
@@ -136,6 +137,14 @@ try {
     })
     const settings = page.getByRole('button', { name: 'Settings', exact: true })
     const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+    if (process.env.CLAY_CLOSE_VIEW === '1') {
+      await page.mouse.move(cx, cy)
+      await page.mouse.wheel(0, -2200)
+      await page.waitForTimeout(900)
+      await sample('Close-up, full village')
+      await page.mouse.wheel(0, 2200)
+      await page.waitForTimeout(900)
+    }
     await sample('Journal open', async () => {
       await page.getByRole('button', { name: /^Journal/ }).click()
       await expect(page.getByRole('dialog', { name: 'Journal' })).toBeVisible()
