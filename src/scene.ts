@@ -262,8 +262,7 @@ export function createScene(options: SceneOptions) {
   spareLights.visible = false
   scene.add(spareLights)
 
-  function draw(gameplayLighting: boolean): void {
-    if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost')
+  function setPointLightBudget(gameplayLighting: boolean): void {
     spareLights.visible = false
     let activeLights = 0
     scene.traverseVisible(object => {
@@ -274,6 +273,11 @@ export function createScene(options: SceneOptions) {
       light.visible = index < budget - activeLights
     }
     spareLights.visible = activeLights < budget
+  }
+
+  function draw(gameplayLighting: boolean): void {
+    if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost')
+    setPointLightBudget(gameplayLighting)
     if (composer) {
       try {
         composer.render()
@@ -286,13 +290,15 @@ export function createScene(options: SceneOptions) {
     renderer.render(scene, camera)
   }
 
-  function warmShaders(group: THREE.Group): void {
+  function warmShaders(group: THREE.Group, duringPrologue = false): void {
+    if (duringPrologue) setPointLightBudget(true)
     const previousTarget = renderer.getRenderTarget()
     renderer.setRenderTarget(composer?.inputBuffer ?? null)
     try {
       renderer.compile(group, camera, scene)
     } finally {
       renderer.setRenderTarget(previousTarget)
+      if (duringPrologue) setPointLightBudget(false)
     }
   }
 

@@ -633,6 +633,9 @@ const loop = new GameLoop(
       frameProbe?.beforeDraw()
       draw()
       frameProbe?.afterDraw()
+      if (rendererState === 'loading' && flow.phase === 'prologue') {
+        sceneBundle.warmShaders(island.group, true)
+      }
       if (frozenGameplay) {
         meteor.warmShaders(lowFx, sceneBundle.warmShaders)
         rain.warmShaders(sceneBundle.warmShaders)
