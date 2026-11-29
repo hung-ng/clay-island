@@ -1525,13 +1525,19 @@ function waterBody(
     }
   }
 
+  // Adjacent cells share their corners and the same terrain samples.
+  const stride = cells + 1
+  const corners = Array.from({ length: stride * stride }, (_, index) =>
+    corner(Math.floor(index / stride), index % stride),
+  )
   const topPositions: number[] = []
   const bedPositions: number[] = []
   const shoreline: { x: number; z: number }[] = []
   for (let i = 0; i < cells; i++) {
     for (let j = 0; j < cells; j++) {
       // Corners in winding order around the cell, so the clipped ring stays convex.
-      const square = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)]
+      const index = i * stride + j
+      const square = [corners[index]!, corners[index + stride]!, corners[index + stride + 1]!, corners[index + 1]!]
       if (square.every(point => point.depth <= 0)) continue
 
       // Sutherland–Hodgman against the single plane depth = 0: keep the wet

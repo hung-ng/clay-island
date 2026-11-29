@@ -106,6 +106,7 @@ function lerp(a: number, b: number, u: number): number {
 }
 
 function lerpHex(a: string, b: string, u: number): string {
+  if (a === b || u === 0) return a
   const parse = (hex: string): [number, number, number] => [
     parseInt(hex.slice(1, 3), 16),
     parseInt(hex.slice(3, 5), 16),
@@ -154,6 +155,7 @@ export function sampleAt(t: number): DayParams {
 
 export class DayClock {
   private t: number
+  private look: DayParams | null = null
   private dayValue: number
   private modeValue: TimeOfDayMode = 'auto'
   private holdKind: 'night' | null = null
@@ -182,7 +184,10 @@ export class DayClock {
   get mode(): TimeOfDayMode { return this.modeValue }
   get kind(): DayKind { return kindAt(this.t) }
 
-  sample(): DayParams { return sampleAt(this.t) }
+  sample(): Readonly<DayParams> {
+    if (this.look?.t !== this.t) this.look = sampleAt(this.t)
+    return this.look
+  }
 
   setMode(mode: TimeOfDayMode, direction: GlideDirection = 'forward'): void {
     if (mode === this.modeValue) return

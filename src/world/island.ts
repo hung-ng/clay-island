@@ -53,7 +53,7 @@ export class Island {
   group = new THREE.Group()
   topMesh: THREE.Mesh
   private readonly craterList: Crater[] = []
-  private readonly craterCells = new Map<string, Crater[]>()
+  private readonly craterCells = new Map<number, Map<number, Crater[]>>()
   private readonly cover: GroundCover
   /** Per-vertex scorch amount 0..1, painted in Task 10, mixed into vertex colors. */
   private scorchAmt: Float32Array
@@ -136,11 +136,15 @@ export class Island {
     this.craterList.push(crater)
     const reach = craterInfluenceRadius(crater)
     for (let x = craterCell(crater.x - reach); x <= craterCell(crater.x + reach); x++) {
+      let column = this.craterCells.get(x)
+      if (!column) {
+        column = new Map()
+        this.craterCells.set(x, column)
+      }
       for (let z = craterCell(crater.z - reach); z <= craterCell(crater.z + reach); z++) {
-        const key = `${x},${z}`
-        const cell = this.craterCells.get(key)
+        const cell = column.get(z)
         if (cell) cell.push(crater)
-        else this.craterCells.set(key, [crater])
+        else column.set(z, [crater])
       }
     }
     const geometry = this.topMesh.geometry
@@ -169,7 +173,7 @@ export class Island {
   }
 
   private cratersNear(x: number, z: number): readonly Crater[] {
-    return this.craterCells.get(`${craterCell(x)},${craterCell(z)}`) ?? NO_CRATERS
+    return this.craterCells.get(craterCell(x))?.get(craterCell(z)) ?? NO_CRATERS
   }
 
   scorch(x: number, z: number, radius: number): void {
