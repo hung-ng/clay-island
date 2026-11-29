@@ -67,7 +67,7 @@ describe('adaptive resolution', () => {
     expect(scale.ratio).toBe(0.85)
     advance(scale, 34, 1100)
     expect(scale.ratio).toBe(0.85)
-    advance(scale, 34, 10000)
+    advance(scale, 34, 3500)
     expect(scale.ratio).toBe(0.6)
     advance(scale, 16.666, 5000)
     expect(scale.ratio).toBe(0.6)
@@ -93,7 +93,6 @@ describe('adaptive resolution', () => {
   it('uses the longer wait for one retry only', () => {
     const scale = new ResolutionScale(1000 / 60)
     advance(scale, 34, 6000)
-    advance(scale, 34, 2000)
     expect(scale.ratio).toBe(0.6)
     advance(scale, 16.666, 7000)
     expect(scale.ratio).toBe(0.72)
@@ -105,6 +104,51 @@ describe('adaptive resolution', () => {
     expect(scale.ratio).toBe(0.72)
     advance(scale, 16.666, 7000)
     expect(scale.ratio).toBe(0.85)
+  })
+
+  it('drops to a smaller shadow map only after sustained misses at the floor', () => {
+    const scale = new ResolutionScale(1000 / 60)
+    advance(scale, 34, 6000)
+    expect(scale.ratio).toBe(0.6)
+    expect(scale.shadowMapSize).toBe(2048)
+    advance(scale, 34, 10000)
+    expect(scale.ratio).toBe(0.6)
+    expect(scale.shadowMapSize).toBe(1024)
+
+    advance(scale, 16.666, 5500)
+    expect(scale.shadowMapSize).toBe(1024)
+    advance(scale, 16.666, 1500)
+    expect(scale.shadowMapSize).toBe(2048)
+    expect(scale.ratio).toBe(0.6)
+    advance(scale, 16.666, 7000)
+    expect(scale.ratio).toBe(0.72)
+  })
+
+  it('requires consecutive floor misses without a pause', () => {
+    const scale = new ResolutionScale(1000 / 60)
+    advance(scale, 34, 6000)
+    advance(scale, 16.666, 2000)
+    advance(scale, 34, 2200)
+    expect(scale.shadowMapSize).toBe(2048)
+    scale.resetWindow()
+    advance(scale, 34, 2200)
+    expect(scale.shadowMapSize).toBe(2048)
+    advance(scale, 34, 1100)
+    expect(scale.shadowMapSize).toBe(1024)
+  })
+
+  it('backs off when restoring the full shadow map brings back missed frames', () => {
+    const scale = new ResolutionScale(1000 / 60)
+    advance(scale, 34, 14000)
+    advance(scale, 16.666, 7000)
+    expect(scale.shadowMapSize).toBe(2048)
+    advance(scale, 34, 4000)
+    expect(scale.shadowMapSize).toBe(1024)
+    advance(scale, 16.666, 9000)
+    expect(scale.shadowMapSize).toBe(1024)
+    advance(scale, 16.666, 10000)
+    expect(scale.shadowMapSize).toBe(2048)
+    expect(scale.ratio).toBe(0.6)
   })
 
   it('discards partial evidence on pause without changing the level', () => {

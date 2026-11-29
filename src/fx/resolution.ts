@@ -1,6 +1,9 @@
 const LEVELS = [1, 0.85, 0.72, 0.6] as const
+export const FULL_SHADOW_MAP_SIZE = 2048
+const SMALL_SHADOW_MAP_SIZE = 1024
 const WINDOW_MS = 1000
-const MIN_RESIZE_INTERVAL_MS = 1500
+const MIN_STEP_INTERVAL_MS = 1500
+const SHADOW_OVERLOAD_MS = 3000
 const RECOVERY_MS = 6000
 const RETRY_MS = 18000
 // Steady 60 fps already feels smooth. On faster displays, don't trade
@@ -20,7 +23,9 @@ export class ResolutionScale {
   private frames = 0
   private late = 0
   private healthyMs = 0
-  private sinceResize = Infinity
+  private shadowOverloadMs = 0
+  private smallShadows = false
+  private sinceStep = Infinity
   private lastStep: 'up' | 'down' | null = null
   private recoveryMs = RECOVERY_MS
   private readonly budget: number
@@ -30,9 +35,11 @@ export class ResolutionScale {
   }
 
   get ratio(): number { return LEVELS[this.level]! }
+  get shadowMapSize(): number { return this.smallShadows ? SMALL_SHADOW_MAP_SIZE : FULL_SHADOW_MAP_SIZE }
 
   resetWindow(): void {
     this.healthyMs = 0
+    this.shadowOverloadMs = 0
     this.clearSamples()
   }
 
@@ -40,7 +47,7 @@ export class ResolutionScale {
     if (!Number.isFinite(interval) || interval <= 0) return
     // One stall can contribute at most three refreshes of evidence.
     const elapsed = Math.min(interval, this.budget * 3)
-    this.sinceResize += elapsed
+    this.sinceStep += elapsed
     this.elapsed += elapsed
     this.frames++
     if (interval > this.budget * 1.2) this.late++
@@ -50,24 +57,30 @@ export class ResolutionScale {
     const lateFraction = this.late / this.frames
     const overloaded = average >= 1.15 && lateFraction >= 0.15
     const healthy = average <= 1.04 && lateFraction <= 0.1
+    const atFloor = this.level === LEVELS.length - 1
     this.healthyMs = healthy ? this.healthyMs + this.elapsed : 0
+    this.shadowOverloadMs = overloaded && atFloor && !this.smallShadows
+      ? this.shadowOverloadMs + this.elapsed : 0
     this.clearSamples()
 
-    if (this.sinceResize < MIN_RESIZE_INTERVAL_MS) return
-    if (overloaded && this.level < LEVELS.length - 1) {
-      this.level++
-      this.recoveryMs = this.lastStep === 'up' && this.sinceResize < RECOVERY_MS ? RETRY_MS : RECOVERY_MS
+    if (this.sinceStep < MIN_STEP_INTERVAL_MS) return
+    const shouldReduce = atFloor ? this.shadowOverloadMs >= SHADOW_OVERLOAD_MS : overloaded
+    if (shouldReduce) {
+      if (atFloor) this.smallShadows = true
+      else this.level++
+      this.recoveryMs = this.lastStep === 'up' && this.sinceStep < RECOVERY_MS ? RETRY_MS : RECOVERY_MS
       this.lastStep = 'down'
     } else if (this.healthyMs >= this.recoveryMs && this.level > 0) {
-      this.level--
+      if (this.smallShadows) this.smallShadows = false
+      else this.level--
       this.lastStep = 'up'
       // A longer wait applies to one retry. A further miss re-arms it.
       this.recoveryMs = RECOVERY_MS
     } else {
       return
     }
-    this.sinceResize = 0
-    this.healthyMs = 0
+    this.sinceStep = 0
+    this.resetWindow()
   }
 
   private clearSamples(): void {
