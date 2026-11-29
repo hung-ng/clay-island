@@ -109,7 +109,7 @@ const nightSky = new NightSky(scene, stageRoot, lowFx)
 let lastDayKind = dayClock.kind
 let forceSkyRedraw = true
 
-const gameplay = buildInitialWorld(blueprint, startup.lowFx, reducedMotion)
+const gameplay = buildInitialWorld(blueprint, lowFx, reducedMotion)
 const { island, world } = gameplay
 if (frameProbe) exposeSessionProbe(world, lowFx)
 stageRoot.add(island.group)
@@ -279,9 +279,7 @@ const photoCapture = createPhotoCapture({
       return Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
     },
   },
-  // Reduced quality renders without the composer; resizing it would only
-  // allocate capture-sized buffers that nothing reads.
-  composer: lowFx ? null : { setSize: resizeEffects },
+  composer: { setSize: resizeEffects },
   renderFrame: draw,
   day: () => dayClock.day,
   kind: () => dayClock.kind,
@@ -429,7 +427,7 @@ function createDirector(generation: number): PrologueDirector {
   forceSkyRedraw = true
   return new PrologueDirector({
     blueprint,
-    lowFx: startup.lowFx,
+    lowFx,
     stageRoot,
     camera: cameraController,
     getFraming,

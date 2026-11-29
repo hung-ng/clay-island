@@ -511,8 +511,8 @@ export class World {
     return removed
   }
 
-  addGrave(x: number, z: number, rng: RNG, lowFx = false): Grave {
-    const grave = new Grave(x, z, this.island.sampleHeight(x, z), rng, lowFx)
+  addGrave(x: number, z: number, rng: RNG): Grave {
+    const grave = new Grave(x, z, this.island.sampleHeight(x, z), rng)
     this.graves.push(grave)
     this.island.group.add(grave.group)
     return grave

@@ -55,7 +55,7 @@ export class VillagerModel {
     )
     this.body.name = 'villager-body'
     this.body.position.y = 0.44
-    this.addPart(this.body, lowFx)
+    this.addPart(this.body)
 
     this.head = new THREE.Mesh(
       wobble(new THREE.SphereGeometry(0.22, 12, 9), rng, 0.035),
@@ -64,7 +64,7 @@ export class VillagerModel {
     this.head.name = 'villager-head'
     this.head.position.y = 0.94
     this.head.scale.set(1, 0.96, 0.94)
-    this.addPart(this.head, lowFx)
+    this.addPart(this.head)
 
     const arms: THREE.Mesh[] = []
     const legs: THREE.Mesh[] = []
@@ -78,7 +78,7 @@ export class VillagerModel {
       arm.rotation.z = side * -0.28
       arm.userData.baseRotation = arm.rotation.z
       arms.push(arm)
-      this.addPart(arm, lowFx)
+      this.addPart(arm)
 
       const leg = new THREE.Mesh(
         wobble(new THREE.CapsuleGeometry(0.075, 0.13, 4, 8), rng, 0.018),
@@ -87,7 +87,7 @@ export class VillagerModel {
       leg.name = side < 0 ? 'villager-leg-left' : 'villager-leg-right'
       leg.position.set(side * 0.11, 0.12, 0)
       legs.push(leg)
-      this.addPart(leg, lowFx)
+      this.addPart(leg)
     }
     this.arms = [arms[0]!, arms[1]!]
     this.legs = [legs[0]!, legs[1]!]
@@ -221,8 +221,8 @@ export class VillagerModel {
     })
   }
 
-  private addPart(mesh: THREE.Mesh, lowFx: boolean): void {
-    mesh.castShadow = !lowFx
+  private addPart(mesh: THREE.Mesh): void {
+    mesh.castShadow = true
     if (mesh.material instanceof THREE.MeshToonMaterial) {
       this.materials.push(mesh.material)
       this.cleanColors.push(mesh.material.color.clone())

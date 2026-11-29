@@ -181,7 +181,6 @@ export class Villager {
   private sleepingHut: Hut | null = null
   private sleepSlot: 0 | 1 | null = null
   private insideHut = false
-  private blobShadow: THREE.Mesh | null = null
   private targetGrave: GraveLike | null = null
   private targetMourningPond: Pond | null = null
   private targetPond: Pond | null = null
@@ -307,7 +306,6 @@ export class Villager {
     island.group.add(this.ghost)
 
     this.group.add(this.model, this.emoteSprite.sprite, this.rainLeaf, this.rod)
-    if (this.lowFx) this.addBlobShadow()
     for (const state of PERSONALITY_STATES) {
       this.personality[state] = rng.range(0.7, 1.3)
     }
@@ -535,7 +533,7 @@ export class Villager {
     this.group.visible = false
     this.rainLeaf.visible = false
     this.ghost.visible = false
-    this.world.addGrave(this.x, this.z, this.rng, this.lowFx)
+    this.world.addGrave(this.x, this.z, this.rng)
     this.bus.emit({ type: 'villager:died', cause })
   }
 
@@ -856,22 +854,6 @@ export class Villager {
     this.rainLeaf.visible = false
     this.resetPose()
     this.enter('wander', world)
-  }
-
-  private addBlobShadow(): void {
-    const material = new THREE.MeshBasicMaterial({
-      color: PALETTE.scorch,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-    })
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.34, 18), material)
-    shadow.rotation.x = -Math.PI / 2
-    shadow.position.y = 0.018
-    shadow.renderOrder = 1
-    shadow.name = 'villager-blob-shadow'
-    this.blobShadow = shadow
-    this.group.add(shadow)
   }
 
   private steer(dt: number, world: World): void {
@@ -1866,7 +1848,6 @@ export class Villager {
       || this.sleepSlot === null) return
     this.insideHut = true
     this.model.visible = false
-    if (this.blobShadow) this.blobShadow.visible = false
     this.emote('sleep', Number.POSITIVE_INFINITY)
     this.positionSleepingPresentation()
   }
@@ -1924,7 +1905,6 @@ export class Villager {
     this.emoteSprite.sprite.visible = false
     this.resetPose()
     this.model.visible = true
-    if (this.blobShadow) this.blobShadow.visible = true
     this.group.position.set(
       this.x,
       this.island.sampleHeight(this.x, this.z),

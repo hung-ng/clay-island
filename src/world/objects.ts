@@ -33,45 +33,6 @@ function setShadow(object: THREE.Object3D, lowFx: boolean): void {
   object.castShadow = !lowFx
 }
 
-/** A low-FX blob shadow that can follow an object's changing silhouette. */
-class BlobShadow {
-  private readonly mesh: THREE.Mesh | null
-
-  constructor(group: THREE.Group, private readonly baseRadius: number, lowFx: boolean) {
-    if (!lowFx) {
-      this.mesh = null
-      return
-    }
-    const material = new THREE.MeshBasicMaterial({
-      color: PALETTE.scorch,
-      transparent: true,
-      opacity: 0.25,
-      depthWrite: false,
-    })
-    this.mesh = new THREE.Mesh(new THREE.CircleGeometry(1, 24), material)
-    this.mesh.rotation.x = -Math.PI / 2
-    this.mesh.position.y = 0.025
-    this.mesh.renderOrder = 1
-    this.mesh.scale.setScalar(baseRadius)
-    group.add(this.mesh)
-  }
-
-  setScale(fraction: number, stretch = 1): void {
-    if (!this.mesh) return
-    this.mesh.scale.set(this.baseRadius * fraction * stretch, this.baseRadius * fraction, 1)
-  }
-
-  setOffset(x: number, z = 0): void {
-    if (!this.mesh) return
-    this.mesh.position.x = x
-    this.mesh.position.z = z
-  }
-}
-
-function addBlobShadow(group: THREE.Group, radius: number, lowFx: boolean): BlobShadow {
-  return new BlobShadow(group, radius, lowFx)
-}
-
 function ringMesh(
   count: number,
   radius: number,
@@ -349,7 +310,6 @@ export class Tree {
   private stump: THREE.Mesh
   private crown = new THREE.Group()
   private charring: Charring
-  private shadow: BlobShadow
   private fruit: THREE.InstancedMesh | null = null
   /** Local positions of the four fruit slots; `null` once picked. */
   private fruitSlots: (THREE.Vector3 | null)[] = []
@@ -389,7 +349,7 @@ export class Tree {
     )
     this.trunk.name = 'tree-trunk'
     this.trunk.position.y = 0.55
-    setShadow(this.trunk, lowFx)
+    this.trunk.castShadow = true
     this.swayPivot.add(this.trunk)
 
     const stumpMaterial = clayMaterial(PALETTE.bark)
@@ -401,7 +361,7 @@ export class Tree {
     this.stump.name = 'tree-stump'
     this.stump.position.y = 0.15
     this.stump.visible = false
-    setShadow(this.stump, lowFx)
+    this.stump.castShadow = true
     this.group.add(this.stump)
 
     this.charring = new Charring([trunkMaterial])
@@ -418,7 +378,7 @@ export class Tree {
       blob.rotation.y = rng.range(-0.5, 0.5)
       crownTop = Math.max(crownTop, (y + height) * size)
       crownRadius = Math.max(crownRadius, (Math.hypot(x, z) + Math.max(width, depth)) * size)
-      setShadow(blob, lowFx)
+      blob.castShadow = true
       this.charring.add(material)
       this.crown.add(blob)
     }
@@ -435,7 +395,6 @@ export class Tree {
     }
     this.fireVisual = new BurningVisual(seedFromId(id), fireShell, 0.3, 3, lowFx)
     this.group.add(this.fireVisual.group)
-    this.shadow = addBlobShadow(this.group, 1.05, lowFx)
     this.syncAppearance()
     if (this.state === 'sapling') this.setGrowth(0)
   }
@@ -751,8 +710,6 @@ export class Tree {
         0.42 * this.fallScale,
         fall,
       )
-      this.shadow.setScale(this.fallScale, 1 + fall * 0.6)
-      this.shadow.setOffset(FELLED_OFFSET * easedFall * 0.5)
       if (fall >= 1 && !this.burning) {
         this.state = 'felled'
         this.burnt = true
@@ -826,7 +783,6 @@ export class Tree {
     this.crown.position.y = 1.45 * scale
     // The fire sits on the crown, so a burning sapling's fire is sapling-sized.
     this.fireVisual.group.scale.setScalar(scale)
-    this.shadow.setScale(scale)
   }
 
   private syncAppearance(): void {
@@ -837,25 +793,6 @@ export class Tree {
     this.crown.visible = standing || this.state === 'toppling'
     this.stump.visible = this.fallCause === 'chop'
       && (this.state === 'toppling' || this.state === 'felled' || this.state === 'stump')
-
-    if (this.state === 'stump') {
-      this.shadow.setOffset(0)
-      this.shadow.setScale(0.33)
-      return
-    }
-    if (this.state === 'felled') {
-      this.shadow.setOffset(FELLED_OFFSET * 0.5)
-      this.shadow.setScale(this.fallScale, 1.6)
-      return
-    }
-    if (this.state === 'burning' && this.preFireState === 'sapling') {
-      this.shadow.setOffset(0)
-      this.shadow.setScale(THREE.MathUtils.lerp(0.25, 1, Math.min(1, this.preFirePhase / GROW_SECONDS)))
-      return
-    }
-    if (this.state === 'sapling') return
-    this.shadow.setOffset(0)
-    this.shadow.setScale(1)
   }
 
   private expire(): void {
@@ -1019,7 +956,7 @@ export class Hut {
     this.base = new THREE.Mesh(wobble(dome, rng, 0.1), baseMaterial)
     this.base.name = 'hut-base'
     this.base.position.y = HUT_DOME_Y
-    setShadow(this.base, lowFx)
+    this.base.castShadow = true
 
     // An arched doorway pressed into the wall: the dark back of the opening
     // sits in the hollow, and a lip of pushed-out clay rings it. It lives at
@@ -1084,7 +1021,6 @@ export class Hut {
     this.group.add(this.base, this.door, this.roofKnob, this.siteStones)
     this.fireVisual = new BurningVisual(seedFromId(id), HUT_FIRE, 0.36, 3, lowFx)
     this.group.add(this.fireVisual.group)
-    addBlobShadow(this.group, 1.35, lowFx)
     this.syncAppearance()
   }
 
@@ -1247,7 +1183,7 @@ export class Campfire {
       log.rotation.z = Math.PI / 2
       log.rotation.y = (i === 0 ? 1 : -1) * Math.PI / 4
       log.position.y = 0.22
-      setShadow(log, lowFx)
+      log.castShadow = true
       this.logs.push(log)
       this.group.add(log)
     }
@@ -1273,7 +1209,6 @@ export class Campfire {
     this.light.position.y = 1.7
     this.light.castShadow = false
     this.group.add(this.light)
-    addBlobShadow(this.group, 1.05, lowFx)
     if (state === 'scattered') this.scatterPieces()
     this.syncAppearance()
   }
@@ -1805,7 +1740,6 @@ export class Grave {
     public z: number,
     y: number,
     rng: RNG,
-    lowFx = false,
   ) {
     this.group.name = 'grave'
     this.group.position.set(x, y, z)
@@ -1817,9 +1751,8 @@ export class Grave {
     slab.name = 'grave-slab'
     slab.position.y = 0.39
     slab.rotation.z = rng.range(-0.09, 0.09)
-    slab.castShadow = !lowFx
+    slab.castShadow = true
     this.group.add(slab)
-    addBlobShadow(this.group, 0.42, lowFx)
   }
 
   update(dt: number): void {

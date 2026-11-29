@@ -22,7 +22,6 @@ export class PrologueActor {
   readonly group = new THREE.Group()
   readonly model: VillagerModel
   private readonly carried: THREE.Object3D
-  private readonly shadow: THREE.Mesh | null
   private disposed = false
 
   constructor(readonly spec: InitialVillagerSpec, lowFx: boolean) {
@@ -31,7 +30,6 @@ export class PrologueActor {
     this.carried = carriedProp(spec, lowFx)
     this.model.arms[0].add(this.carried)
     this.group.add(this.model.group)
-    this.shadow = lowFx ? this.createBlobShadow() : null
   }
 
   apply(state: ActorState): void {
@@ -52,27 +50,5 @@ export class PrologueActor {
     if (this.disposed) return
     this.disposed = true
     this.model.dispose()
-    this.shadow?.geometry.dispose()
-    if (this.shadow) {
-      const materials = Array.isArray(this.shadow.material)
-        ? this.shadow.material
-        : [this.shadow.material]
-      for (const material of materials) material.dispose()
-    }
-  }
-
-  private createBlobShadow(): THREE.Mesh {
-    const material = new THREE.MeshBasicMaterial({
-      color: PALETTE.scorch,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-    })
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.34, 18), material)
-    shadow.rotation.x = -Math.PI / 2
-    shadow.position.y = 0.018
-    shadow.renderOrder = 1
-    this.group.add(shadow)
-    return shadow
   }
 }

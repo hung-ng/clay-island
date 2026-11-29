@@ -6,6 +6,7 @@ import {
   Effect,
   EffectComposer,
   EffectPass,
+  FXAAEffect,
   HueSaturationEffect,
   RenderPass,
   TiltShiftEffect,
@@ -19,6 +20,10 @@ import { VisualQualityController } from './fx/quality'
 import { FULL_SHADOW_MAP_SIZE, ResolutionScale } from './fx/resolution'
 import { wobble } from './fx/wobble'
 import { PALETTE } from './ui/tokens'
+
+const REDUCED_SHADOW_MAP_SIZE = 1024
+const FULL_SHADOW_RADIUS = 5
+const REDUCED_SHADOW_RADIUS = 2
 
 const heldNoiseFragment = `
 uniform float seed;
@@ -106,9 +111,7 @@ export function createScene(options: SceneOptions) {
   renderer.setPixelRatio(lowFx ? 1 : resolutionCeiling())
   renderer.setSize(innerWidth, innerHeight)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  // VSM must be selected before any material compiles.
-  renderer.shadowMap.type = THREE.VSMShadowMap
-  renderer.shadowMap.enabled = !lowFx
+  renderer.shadowMap.enabled = true
   document.getElementById('app')!.appendChild(renderer.domElement)
 
   const scene = new THREE.Scene()
@@ -151,7 +154,7 @@ export function createScene(options: SceneOptions) {
   const cloudRng = new RNG(31)
   const clouds: THREE.Mesh[] = []
   const cloudCasters: THREE.Mesh[] = []
-  let cloudsCastShadows = true
+  let cloudsCastShadows = !lowFx
   const addCloud = (angle: number, radius: number, y: number, scale: number, castShadow: boolean): void => {
     const pieces = cloudRng.int(3, 5)
     const geometryParts: THREE.BufferGeometry[] = []
@@ -168,7 +171,7 @@ export function createScene(options: SceneOptions) {
     // Each cloud drifts as a unit, and all of its puffs use the same material.
     const cloud = new THREE.Mesh(mergeGeometries(geometryParts), cloudMaterial)
     for (const geometry of geometryParts) geometry.dispose()
-    cloud.castShadow = castShadow
+    cloud.castShadow = cloudsCastShadows && castShadow
     if (castShadow) cloudCasters.push(cloud)
     cloud.scale.setScalar(scale)
     cloud.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius)
@@ -194,8 +197,7 @@ export function createScene(options: SceneOptions) {
   key.position.set(18, 24, 10)
   key.castShadow = true
   key.shadow.mapSize.setScalar(FULL_SHADOW_MAP_SIZE)
-  const fullShadowRadius = 5
-  key.shadow.radius = fullShadowRadius
+  key.shadow.radius = FULL_SHADOW_RADIUS
   key.shadow.blurSamples = 16
   key.shadow.camera.left = -18
   key.shadow.camera.right = 18
@@ -209,17 +211,42 @@ export function createScene(options: SceneOptions) {
   let tilt: TiltShiftEffect | null = null
   let grain: HeldNoiseEffect | null = null
 
-  function reduceRendering(): void {
+  function discardComposer(): void {
     composer?.dispose()
     composer = null
-    lowFx = true
     renderer.setRenderTarget(null)
     renderer.autoClear = true
-    renderer.shadowMap.enabled = false
-    renderer.setPixelRatio(1)
   }
 
-  if (!lowFx) {
+  function useReducedRendering(): void {
+    lowFx = true
+    key.shadow.dispose()
+    key.shadow.map = null
+    key.shadow.mapPass = null
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    key.shadow.mapSize.setScalar(REDUCED_SHADOW_MAP_SIZE)
+    key.shadow.radius = REDUCED_SHADOW_RADIUS
+    // Enhanced's offscreen scene pass already skips the canvas ACES curve.
+    renderer.toneMapping = THREE.NoToneMapping
+    renderer.setPixelRatio(1)
+    try {
+      composer = new EffectComposer(renderer, { frameBufferType: THREE.UnsignedByteType })
+      composer.addPass(new RenderPass(scene, camera))
+      composer.addPass(new EffectPass(camera,
+        new FXAAEffect(),
+        new VignetteEffect({ darkness: 0.5, offset: 0.32 }),
+        new HueSaturationEffect({ saturation: 0.14 }),
+      ))
+    } catch (error) {
+      discardComposer()
+      console.warn('Clay Island could not start the reduced post-processing pass', error)
+    }
+  }
+
+  if (lowFx) {
+    useReducedRendering()
+  } else {
+    renderer.shadowMap.type = THREE.VSMShadowMap
     try {
       // Half-float buffers give bloom room above 1.0 before tone mapping.
       composer = new EffectComposer(renderer, {
@@ -248,7 +275,8 @@ export function createScene(options: SceneOptions) {
       const grade = new HueSaturationEffect({ saturation: 0.14 })
       composer.addPass(new EffectPass(camera, bloom, tilt, vignette, grain, grade))
     } catch (error) {
-      reduceRendering()
+      discardComposer()
+      useReducedRendering()
       console.warn('Clay Island switched to reduced rendering', error)
     }
   }
@@ -280,7 +308,8 @@ export function createScene(options: SceneOptions) {
 
   let previousGameplayLighting = false
   function draw(gameplayLighting: boolean): void {
-    if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost')
+    const gl = renderer.getContext()
+    if (gl.isContextLost()) throw new Error('WebGL context lost')
     setPointLightBudget(gameplayLighting)
     if (gameplayLighting !== previousGameplayLighting) {
       // Three refreshes the background program when the sky texture changes.
@@ -293,8 +322,15 @@ export function createScene(options: SceneOptions) {
         composer.render()
         return
       } catch (error) {
-        reduceRendering()
-        console.warn('Clay Island switched to reduced rendering', error)
+        if (gl.isContextLost()) throw error
+        discardComposer()
+        if (!lowFx) {
+          useReducedRendering()
+          console.warn('Clay Island switched to reduced rendering', error)
+          draw(gameplayLighting)
+          return
+        }
+        console.warn('Clay Island could not draw the reduced post-processing pass', error)
       }
     }
     renderer.render(scene, camera)
@@ -320,7 +356,7 @@ export function createScene(options: SceneOptions) {
   let lastFrame: number | undefined
   function startResolutionScaling(refreshInterval: number | null): void {
     // Without a usable cadence sample, judge frames against 60 fps.
-    if (composer) resolution = new ResolutionScale(refreshInterval ?? 1000 / 60)
+    if (!lowFx && composer) resolution = new ResolutionScale(refreshInterval ?? 1000 / 60)
   }
   function pauseResolution(): void {
     resolution?.resetWindow()
@@ -330,7 +366,7 @@ export function createScene(options: SceneOptions) {
     return lowFx ? 1 : resolutionCeiling() * (resolution?.ratio ?? 1)
   }
   function updateResolution(timestamp: number): void {
-    if (!composer || renderer.getContext().isContextLost()) return
+    if (lowFx || !composer || renderer.getContext().isContextLost()) return
     if (lastFrame !== undefined) resolution?.sample(timestamp - lastFrame)
     lastFrame = timestamp
 
@@ -343,7 +379,7 @@ export function createScene(options: SceneOptions) {
       const shadow = key.shadow
       if (size === shadow.mapSize.x) return
       shadow.mapSize.setScalar(size)
-      shadow.radius = fullShadowRadius * size / FULL_SHADOW_MAP_SIZE
+      shadow.radius = FULL_SHADOW_RADIUS * size / FULL_SHADOW_MAP_SIZE
       // Three reallocates both targets on the next shadow pass, before drawing the scene.
       shadow.map?.setSize(size, size)
       shadow.mapPass?.setSize(size, size)
@@ -380,15 +416,12 @@ export function createScene(options: SceneOptions) {
   function applyDay(params: DayParams, dt: number, forceSky = false): void {
     key.color.set(params.keyColor)
     key.intensity = params.keyIntensity
-    // Reduced quality bypasses shadows; a moving sun buys nothing there.
-    if (!lowFx) {
-      key.position.set(params.keyX, params.keyY, params.keyZ)
-      // At low sun angles, the distant puffs cast hollow rings across the meadow.
-      const highSun = params.keyY >= Math.hypot(params.keyX, params.keyZ)
-      if (highSun !== cloudsCastShadows) {
-        cloudsCastShadows = highSun
-        for (const puff of cloudCasters) puff.castShadow = highSun
-      }
+    key.position.set(params.keyX, params.keyY, params.keyZ)
+    // At low sun angles, the distant puffs cast hollow rings across the meadow.
+    const castCloudShadows = !lowFx && params.keyY >= Math.hypot(params.keyX, params.keyZ)
+    if (castCloudShadows !== cloudsCastShadows) {
+      cloudsCastShadows = castCloudShadows
+      for (const puff of cloudCasters) puff.castShadow = castCloudShadows
     }
     fill.color.set(params.fillSky)
     fill.groundColor.set(params.fillGround)

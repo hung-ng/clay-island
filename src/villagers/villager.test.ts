@@ -121,7 +121,6 @@ type ActivityHarness = {
   head: THREE.Object3D
   arms: THREE.Object3D[]
   group: THREE.Object3D
-  blobShadow: THREE.Object3D | null
   insideHut: boolean
   island: { sampleHeight(x: number, z: number): number }
   world: World
@@ -183,7 +182,6 @@ function activityHarness(
   villager.rng = new RNG(5)
   villager.rig = createRigStub()
   villager.group = bone()
-  villager.blobShadow = bone()
   villager.insideHut = false
   villager.island = { sampleHeight: () => 0.25 }
   villager.world = { submerged: () => false } as unknown as World
@@ -344,7 +342,6 @@ describe('sleep', () => {
 
     expect(villager.insideHut).toBe(true)
     expect(villager.model.visible).toBe(false)
-    expect(villager.blobShadow?.visible).toBe(false)
     expect(villager.emote).toHaveBeenCalledWith('sleep', Number.POSITIVE_INFINITY)
     expect(villager.group.position.x).toBe(hut.x)
     expect(villager.group.position.z).toBe(hut.z)
@@ -422,7 +419,6 @@ describe('sleep', () => {
     villager.x = 2.5
     villager.z = 0
     villager.model.visible = false
-    if (villager.blobShadow) villager.blobShadow.visible = false
     villager.group.position.copy(hut.group.position)
     villager.emoteSprite.sprite.visible = true
 
@@ -433,7 +429,6 @@ describe('sleep', () => {
     expect(villager.sleepingHut).toBeNull()
     expect(villager.sleepSlot).toBeNull()
     expect(villager.model.visible).toBe(true)
-    expect(villager.blobShadow?.visible).toBe(true)
     expect(villager.group.position.toArray()).toEqual([2.5, 0.25, 0])
     expect(villager.emoteSprite.sprite.visible).toBe(false)
     expect(villager.emote).toHaveBeenLastCalledWith('alarm')
