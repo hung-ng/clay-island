@@ -351,6 +351,24 @@ export function createScene(options: SceneOptions) {
     }
   }
 
+  function warmRestoredStoneShadows(stones: THREE.Object3D | undefined): void {
+    if (!lowFx || !stones) return
+    // Three builds depth programs during shadow draws. Warm the stone variant
+    // offscreen so the restored frame keeps the campfire's normal shadow.
+    const target = new THREE.WebGLRenderTarget(1, 1)
+    const previousTarget = renderer.getRenderTarget()
+    const castShadow = stones.castShadow
+    try {
+      stones.castShadow = true
+      renderer.setRenderTarget(target)
+      renderer.render(scene, camera)
+    } finally {
+      stones.castShadow = castShadow
+      renderer.setRenderTarget(previousTarget)
+      target.dispose()
+    }
+  }
+
   function resizeEffects(width: number, height: number): void {
     composer?.setSize(width, height)
   }
@@ -456,7 +474,7 @@ export function createScene(options: SceneOptions) {
 
   return {
     scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resize, resizeEffects, lowFx,
-    frameIsland, setHomeFramingProgress, getFraming: () => framing, warmShaders,
+    frameIsland, setHomeFramingProgress, getFraming: () => framing, warmShaders, warmRestoredStoneShadows,
     startResolutionScaling, pauseResolution, updateResolution,
     canResumeRendering: () => lowFx || supportsEnhanced(),
     getShadowMapSize: () => renderer.shadowMap.enabled ? key.shadow.map?.width ?? 0 : 0,

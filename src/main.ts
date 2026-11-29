@@ -653,6 +653,8 @@ const loop = new GameLoop(
       draw()
       frameProbe?.afterDraw(sceneBundle.getShadowMapSize())
       if (restoring) {
+        const campfire = island.group.visible ? world.campfire : director?.set.campfire
+        sceneBundle.warmRestoredStoneShadows(campfire?.group.getObjectByName('campfire-stones'))
         sceneBundle.warmShaders(scene, !island.group.visible)
       } else if (rendererState === 'loading' && flow.phase === 'prologue') {
         sceneBundle.warmShaders(island.group, true)
