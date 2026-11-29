@@ -180,7 +180,7 @@ const targeting = new DragTargeting(renderer.domElement, camera, island, world, 
 })
 type Modal = 'journal' | 'settings' | 'photo'
 
-let rendererState: 'loading' | 'ready' | 'lost' | 'unavailable' = 'loading'
+let rendererState: 'loading' | 'ready' | 'lost' | 'restoring' | 'unavailable' = 'loading'
 let modalOwner: Modal | null = null
 let journalUI: JournalUI | null = null
 let celebration: CelebrationDirector | null = null
@@ -561,6 +561,17 @@ function finishNormalHandoff(): void {
   handoff = null
 }
 
+function warmGameplayEffects(): void {
+  const compile = (object: THREE.Object3D): void => {
+    sceneBundle.warmShaders(object, !island.group.visible)
+  }
+  meteor.warmShaders(lowFx, compile)
+  lightning.warmShaders(compile)
+  rain.warmShaders(lowFx, compile)
+  nudge.warmShaders(compile)
+  nightSky.warmShaders(compile)
+}
+
 const clock = new QuantizedClock(TIMING.fps)
 const loop = new GameLoop(
   (dt) => {
@@ -595,6 +606,7 @@ const loop = new GameLoop(
     frameProbe?.beforeRender()
     if (handoff === 'swap-next-frame' && swapToFrozenGameplay()) handoff = 'frozen-gameplay-frame'
     const frozenGameplay = handoff === 'frozen-gameplay-frame'
+    const restoring = rendererState === 'restoring'
 
     if (flow.phase === 'prologue' && handoff === null && !document.hidden) {
       director?.update(dt)
@@ -642,16 +654,12 @@ const loop = new GameLoop(
       frameProbe?.beforeDraw()
       draw()
       frameProbe?.afterDraw()
-      if (rendererState === 'loading' && flow.phase === 'prologue') {
+      if (restoring) {
+        sceneBundle.warmShaders(scene, !island.group.visible)
+      } else if (rendererState === 'loading' && flow.phase === 'prologue') {
         sceneBundle.warmShaders(island.group, true)
       }
-      if (frozenGameplay) {
-        meteor.warmShaders(lowFx, sceneBundle.warmShaders)
-        lightning.warmShaders(sceneBundle.warmShaders)
-        rain.warmShaders(lowFx, sceneBundle.warmShaders)
-        nudge.warmShaders(sceneBundle.warmShaders)
-        nightSky.warmShaders(sceneBundle.warmShaders)
-      }
+      if (restoring || frozenGameplay) warmGameplayEffects()
     } catch (error) {
       if (renderer.getContext().isContextLost()) pauseRendering('lost')
       else {
@@ -664,7 +672,7 @@ const loop = new GameLoop(
     if (handoff === 'final-prologue-frame') handoff = 'swap-next-frame'
     else if (frozenGameplay) finishNormalHandoff()
 
-    if (rendererState === 'loading') {
+    if (restoring || rendererState === 'loading') {
       rendererState = 'ready'
       ui.inert = false
       cameraController.unlock('renderer')
@@ -706,7 +714,8 @@ renderer.domElement.addEventListener('webglcontextlost', event => {
 })
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   if (rendererState !== 'lost') return
-  rendererState = 'loading'
+  rendererState = 'restoring'
+  forceSkyRedraw = true
   loop.start()
   syncVisibility()
 })

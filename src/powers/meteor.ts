@@ -438,17 +438,22 @@ export class Meteor implements Power {
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute([], 3))
     geometry.setAttribute('color', new THREE.Float32BufferAttribute([], 3))
     const dustGeometry = new THREE.RingGeometry(0.72, 1, 3)
-    const trail = this.trail ??= fireTrail(lowFx)
+    // The shadow and trail may already be attached during context recovery.
+    const shadow = this.shadow.mesh
+    const trail = (this.trail ??= fireTrail(lowFx)).mesh
+    const trailSample = new THREE.InstancedMesh(trail.geometry, trail.material, 0)
+    trailSample.instanceColor = trail.instanceColor
     group.add(
       new THREE.Mesh(geometry, this.stoneMaterial),
       new THREE.Mesh(dustGeometry, this.dustShaderMaterial),
-      this.shadow.mesh,
-      trail.mesh,
+      new THREE.Mesh(shadow.geometry, shadow.material),
+      trailSample,
     )
     try {
       compile(group)
     } finally {
       group.clear()
+      trailSample.dispose()
       geometry.dispose()
       dustGeometry.dispose()
     }
