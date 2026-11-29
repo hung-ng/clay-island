@@ -6,8 +6,7 @@ import { RNG } from '../core/rng'
 export function createFrameProbe(renderer: WebGLRenderer) {
   const gl = renderer.getContext() as WebGL2RenderingContext
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
-  const info = renderer.info
-  const gpuTimer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+  let gpuTimer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
   const queries: { query: WebGLQuery; frame: number[] }[] = []
   const forceGpuSync = new URLSearchParams(location.search).has('gpu-sync')
   let query: WebGLQuery | null = null
@@ -30,6 +29,13 @@ export function createFrameProbe(renderer: WebGLRenderer) {
   let simMs = 0
   let simStarted = 0
   let renderStarted = 0
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    query = null
+    queries.length = 0
+    gpuTimer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+    state.gpuTimer = Boolean(gpuTimer)
+    last = performance.now()
+  })
   return {
     setRefreshInterval(interval: number | null) { state.refreshInterval = interval },
     mark(name: string) {
@@ -39,6 +45,7 @@ export function createFrameProbe(renderer: WebGLRenderer) {
     afterSim() { simMs += performance.now() - simStarted },
     beforeRender() { renderStarted = performance.now() },
     beforeDraw() {
+      const info = renderer.info
       info.autoReset = false
       info.reset()
       if (gpuTimer && queries.length < 8) {
@@ -48,6 +55,7 @@ export function createFrameProbe(renderer: WebGLRenderer) {
       started = performance.now()
     },
     afterDraw(shadowMapSize: number) {
+      const info = renderer.info
       if (forceGpuSync) gl.finish()
       const now = performance.now()
       const frame = [
