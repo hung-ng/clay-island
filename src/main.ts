@@ -188,6 +188,7 @@ const controlsAvailable = (): boolean => (
 )
 
 function setModalOpen(modal: Modal, open: boolean): void {
+  sceneBundle.pauseResolution()
   if (open) {
     modalOwner = modal
     targeting.cancel(false)
@@ -291,7 +292,9 @@ const photoCapture = createPhotoCapture({
   },
 })
 function takePhoto(): void {
-  if (controlsAvailable()) photoCapture.capture()
+  if (!controlsAvailable()) return
+  sceneBundle.pauseResolution()
+  photoCapture.capture()
 }
 
 const journal = new Journal(storage)
@@ -586,7 +589,7 @@ const loop = new GameLoop(
     world.reseedForest(dt, rng, lowFx)
     frameProbe?.afterSim()
   },
-  (dt) => {
+  (dt, timestamp) => {
     frameProbe?.beforeRender()
     if (handoff === 'swap-next-frame' && swapToFrozenGameplay()) handoff = 'frozen-gameplay-frame'
     const frozenGameplay = handoff === 'frozen-gameplay-frame'
@@ -630,6 +633,8 @@ const loop = new GameLoop(
     if (gameplayActive) targeting.update()
     quality.update(ambientDt, cameraController.distance(), reducedMotion())
     try {
+      if (!document.hidden && rendererState === 'ready' && !frozenGameplay) sceneBundle.updateResolution(timestamp)
+      else sceneBundle.pauseResolution()
       frameProbe?.beforeDraw()
       draw()
       frameProbe?.afterDraw()
@@ -665,6 +670,7 @@ const backgroundTicker = createBackgroundTicker(() => loop.backgroundTick())
 
 function pauseRendering(state: 'lost' | 'unavailable'): void {
   rendererState = state
+  sceneBundle.pauseResolution()
   loop.stop()
   backgroundTicker.stop()
   targeting.cancel(false)
@@ -675,6 +681,7 @@ function pauseRendering(state: 'lost' | 'unavailable'): void {
 }
 
 function syncVisibility(): void {
+  sceneBundle.pauseResolution()
   world.foleyMuted = document.hidden
   if (rendererState === 'lost' || rendererState === 'unavailable') return
   if (document.hidden && simulatesGameplay(flow)) {
@@ -697,7 +704,16 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   syncVisibility()
 })
 document.addEventListener('visibilitychange', syncVisibility)
-loop.start()
+export async function startGame(displayInterval: Promise<number | null>): Promise<void> {
+  if (!lowFx) {
+    const interval = await displayInterval
+    const fixedResolution = import.meta.env.MODE === 'performance'
+      && new URLSearchParams(location.search).has('fixed-resolution')
+    if (!fixedResolution) sceneBundle.startResolutionScaling(interval)
+    frameProbe?.setRefreshInterval(interval)
+  }
+  loop.start()
+}
 
 // Dev-only handle for scripted capture (scripts/video). Vite strips this
 // block from production builds.

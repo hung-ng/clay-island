@@ -6,7 +6,7 @@ export class GameLoop {
   private background = false
   constructor(
     private onSim: (dt: number) => void,
-    private onRender: (dt: number) => void,
+    private onRender: (dt: number, timestamp: number) => void,
     private simDt = 1 / 30,
     private now: () => number = () => performance.now(),
   ) {}
@@ -52,7 +52,7 @@ export class GameLoop {
       this.last = now; this.acc += dt
       this.drainSim()
       if (!this.running) return
-      this.onRender(dt)
+      this.onRender(dt, now)
       if (this.running && !this.background) this.raf = requestAnimationFrame(frame)
     }
     this.raf = requestAnimationFrame(frame)

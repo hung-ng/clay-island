@@ -14,6 +14,7 @@ export function createFrameProbe(renderer: WebGLRenderer) {
   const state = {
     renderer: gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) as string,
     gpuTimer: Boolean(gpuTimer),
+    refreshInterval: null as number | null,
     frames: [] as number[][],
     events: [] as { name: string; at: number }[],
     links: 0,
@@ -30,6 +31,7 @@ export function createFrameProbe(renderer: WebGLRenderer) {
   let simStarted = 0
   let renderStarted = 0
   return {
+    setRefreshInterval(interval: number | null) { state.refreshInterval = interval },
     mark(name: string) {
       state.events.push({ name, at: performance.now() })
     },
@@ -51,7 +53,7 @@ export function createFrameProbe(renderer: WebGLRenderer) {
       const frame = [
         now, now - last, now - started, info.render.calls, info.render.triangles,
         info.memory.geometries, info.memory.textures, info.programs?.length ?? 0, state.links,
-        simMs, started - renderStarted,
+        simMs, started - renderStarted, NaN, renderer.getPixelRatio(),
       ]
       if (gpuTimer && query) {
         gl.endQuery(gpuTimer.TIME_ELAPSED_EXT)

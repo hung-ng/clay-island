@@ -16,6 +16,7 @@ import type { DayParams } from './core/dayClock'
 import { RNG } from './core/rng'
 import { clayMaterial } from './fx/clayMaterial'
 import { VisualQualityController } from './fx/quality'
+import { ResolutionScale } from './fx/resolution'
 import { wobble } from './fx/wobble'
 import { PALETTE } from './ui/tokens'
 
@@ -101,7 +102,8 @@ export function createScene(options: SceneOptions) {
   const renderer = new THREE.WebGLRenderer({ antialias: true })
   let lowFx = options.lowFx || !renderer.extensions.has('EXT_color_buffer_float')
 
-  renderer.setPixelRatio(lowFx ? 1 : Math.min(devicePixelRatio, 1.5))
+  const resolutionCeiling = () => Math.min(devicePixelRatio, 1.5)
+  renderer.setPixelRatio(lowFx ? 1 : resolutionCeiling())
   renderer.setSize(innerWidth, innerHeight)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   // VSM must be selected before any material compiles.
@@ -306,6 +308,31 @@ export function createScene(options: SceneOptions) {
     composer?.setSize(width, height)
   }
 
+  let resolution: ResolutionScale | null = null
+  let lastFrame: number | undefined
+  function startResolutionScaling(refreshInterval: number | null): void {
+    if (composer && refreshInterval !== null) resolution = new ResolutionScale(refreshInterval)
+  }
+  function pauseResolution(): void {
+    resolution?.resetWindow()
+    lastFrame = undefined
+  }
+  function scaledPixelRatio(): number {
+    return lowFx ? 1 : resolutionCeiling() * (resolution?.ratio ?? 1)
+  }
+  function updateResolution(timestamp: number): void {
+    if (!composer || renderer.getContext().isContextLost()) return
+    if (lastFrame !== undefined) resolution?.sample(timestamp - lastFrame)
+    lastFrame = timestamp
+
+    const ratio = scaledPixelRatio()
+    if (ratio === renderer.getPixelRatio()) return
+    renderer.setPixelRatio(ratio)
+    resizeEffects(innerWidth, innerHeight)
+    // Ignore the frame interval that crosses the buffer reallocation.
+    pauseResolution()
+  }
+
   const quality = new VisualQualityController(tilt, grain, lowFx)
 
   let elapsed = 0
@@ -361,12 +388,20 @@ export function createScene(options: SceneOptions) {
 
   function resize(): void {
     frameIsland()
-    renderer.setSize(innerWidth, innerHeight)
+    pauseResolution()
+    if (!composer) {
+      renderer.setSize(innerWidth, innerHeight)
+      return
+    }
+    renderer.setDrawingBufferSize(innerWidth, innerHeight, scaledPixelRatio())
+    renderer.domElement.style.width = `${innerWidth}px`
+    renderer.domElement.style.height = `${innerHeight}px`
     resizeEffects(innerWidth, innerHeight)
   }
 
   return {
     scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resize, resizeEffects, lowFx,
     frameIsland, setHomeFramingProgress, getFraming: () => framing, warmShaders,
+    startResolutionScaling, pauseResolution, updateResolution,
   }
 }
