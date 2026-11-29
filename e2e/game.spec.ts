@@ -10,6 +10,12 @@ async function enterGame(page: Page): Promise<void> {
 test('can play from the opening title, unlock sound, and replay from Settings', async ({ page }) => {
   await page.addInitScript(() => {
     const NativeAudioContext = window.AudioContext
+    const nativeStart = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      nativeStart.apply(this, args)
+      const root = document.documentElement
+      root.dataset.firstAudioBuffer ??= this.loop && this.buffer?.duration === 2 ? 'ambient' : 'effect'
+    }
     window.AudioContext = class extends NativeAudioContext {
       constructor(...args: ConstructorParameters<typeof AudioContext>) {
         super(...args)
@@ -23,9 +29,12 @@ test('can play from the opening title, unlock sound, and replay from Settings', 
   const play = page.getByRole('button', { name: 'Play now' })
   await expect(play).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Clay Island' })).toBeVisible()
-  await expect(page.locator('html')).toHaveAttribute('data-audio-state', 'suspended')
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('data-audio-state', /^(suspended|running)$/)
+  expect(await root.getAttribute('data-first-audio-buffer')).toBeNull()
   await play.click()
-  await expect(page.locator('html')).toHaveAttribute('data-audio-state', 'running')
+  await expect(root).toHaveAttribute('data-audio-state', 'running')
+  await expect(root).toHaveAttribute('data-first-audio-buffer', 'ambient')
   await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Replay intro' }).click()
