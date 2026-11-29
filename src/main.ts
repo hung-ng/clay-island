@@ -22,6 +22,7 @@ import {
 } from './core/appFlow'
 import { createBackgroundTicker } from './core/backgroundTicker'
 import { DayClock, GOLDEN_T, sampleAt } from './core/dayClock'
+import { createFrameProbe } from './core/frameProbe'
 import { GameLoop, QuantizedClock } from './core/loop'
 import { Preferences } from './core/preferences'
 import { RNG } from './core/rng'
@@ -83,6 +84,7 @@ const {
   setHomeFramingProgress,
   getFraming,
 } = sceneBundle
+const frameProbe = import.meta.env.MODE === 'performance' ? createFrameProbe(renderer) : null
 const groundProbe = new THREE.Vector3()
 const cameraController = new CameraController({
   camera,
@@ -110,6 +112,11 @@ let forceSkyRedraw = true
 const gameplay = buildInitialWorld(blueprint, startup.lowFx, reducedMotion)
 const { island, world } = gameplay
 stageRoot.add(island.group)
+if (frameProbe) world.bus.on(event => {
+  if (event.type === 'power:impact' || event.type === 'power:anticipate') {
+    frameProbe.mark(`${event.power}:${event.type}`)
+  }
+})
 island.group.visible = false
 
 let flow = initialAppFlow()
@@ -618,7 +625,9 @@ const loop = new GameLoop(
     if (gameplayActive) targeting.update()
     quality.update(ambientDt, cameraController.distance(), reducedMotion())
     try {
+      frameProbe?.beforeDraw()
       draw()
+      frameProbe?.afterDraw()
     } catch (error) {
       if (renderer.getContext().isContextLost()) pauseRendering('lost')
       else {
