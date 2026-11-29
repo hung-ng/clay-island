@@ -129,7 +129,7 @@ try {
 
   let resolutionChanges
   if (resolution) {
-    const ceiling = Math.min(deviceScaleFactor, 1.5)
+    const ceiling = await page.evaluate(() => window.clayFrameProbe.frames[0][12])
     await sample('Small viewport')
     const loadStart = await now()
     await page.setViewportSize(stressViewport)

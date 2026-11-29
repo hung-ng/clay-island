@@ -719,13 +719,11 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 })
 document.addEventListener('visibilitychange', syncVisibility)
 export async function startGame(displayInterval: Promise<number | null>): Promise<void> {
-  if (!lowFx) {
-    const interval = await displayInterval
-    const fixedResolution = import.meta.env.MODE === 'performance'
-      && new URLSearchParams(location.search).has('fixed-resolution')
-    if (!fixedResolution) sceneBundle.startResolutionScaling(interval)
-    frameProbe?.setRefreshInterval(interval)
-  }
+  const interval = await displayInterval
+  const fixedResolution = import.meta.env.MODE === 'performance'
+    && new URLSearchParams(location.search).has('fixed-resolution')
+  if (!fixedResolution) sceneBundle.startResolutionScaling(interval)
+  frameProbe?.setRefreshInterval(interval)
   loop.start()
 }
 

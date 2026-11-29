@@ -1,6 +1,7 @@
 const LEVELS = [1, 0.85, 0.72, 0.6] as const
+const REDUCED_LEVELS = [...LEVELS, 0.5] as const
 export const FULL_SHADOW_MAP_SIZE = 2048
-const SMALL_SHADOW_MAP_SIZE = 1024
+export const REDUCED_SHADOW_MAP_SIZE = 1024
 const WINDOW_MS = 1000
 const MIN_STEP_INTERVAL_MS = 1500
 const SHADOW_OVERLOAD_MS = 3000
@@ -29,13 +30,20 @@ export class ResolutionScale {
   private lastStep: 'up' | 'down' | null = null
   private recoveryMs = RECOVERY_MS
   private readonly budget: number
+  private readonly levels: readonly number[]
+  private readonly fullShadowMapSize: number
 
-  constructor(readonly refreshInterval: number) {
+  constructor(
+    readonly refreshInterval: number,
+    lowFx = false,
+  ) {
     this.budget = Math.max(refreshInterval, SLOWEST_BUDGET_MS)
+    this.levels = lowFx ? REDUCED_LEVELS : LEVELS
+    this.fullShadowMapSize = lowFx ? REDUCED_SHADOW_MAP_SIZE : FULL_SHADOW_MAP_SIZE
   }
 
-  get ratio(): number { return LEVELS[this.level]! }
-  get shadowMapSize(): number { return this.smallShadows ? SMALL_SHADOW_MAP_SIZE : FULL_SHADOW_MAP_SIZE }
+  get ratio(): number { return this.levels[this.level]! }
+  get shadowMapSize(): number { return this.smallShadows ? this.fullShadowMapSize / 2 : this.fullShadowMapSize }
 
   resetWindow(): void {
     this.healthyMs = 0
@@ -57,7 +65,7 @@ export class ResolutionScale {
     const lateFraction = this.late / this.frames
     const overloaded = average >= 1.15 && lateFraction >= 0.15
     const healthy = average <= 1.04 && lateFraction <= 0.1
-    const atFloor = this.level === LEVELS.length - 1
+    const atFloor = this.level === this.levels.length - 1
     this.healthyMs = healthy ? this.healthyMs + this.elapsed : 0
     this.shadowOverloadMs = overloaded && atFloor && !this.smallShadows
       ? this.shadowOverloadMs + this.elapsed : 0

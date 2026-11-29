@@ -106,22 +106,36 @@ describe('adaptive resolution', () => {
     expect(scale.ratio).toBe(0.85)
   })
 
-  it('drops to a smaller shadow map only after sustained misses at the floor', () => {
-    const scale = new ResolutionScale(1000 / 60)
-    advance(scale, 34, 6000)
-    expect(scale.ratio).toBe(0.6)
-    expect(scale.shadowMapSize).toBe(2048)
-    advance(scale, 34, 10000)
-    expect(scale.ratio).toBe(0.6)
-    expect(scale.shadowMapSize).toBe(1024)
+  it.each([
+    { mode: 'Enhanced', lowFx: false, fullSize: 2048, lowerRatios: [0.72, 0.6] },
+    { mode: 'Reduced', lowFx: true, fullSize: 1024, lowerRatios: [0.72, 0.6, 0.5] },
+  ])('scales $mode resolution before shrinking its shadow map', ({ lowFx, fullSize, lowerRatios }) => {
+    const scale = new ResolutionScale(1000 / 60, lowFx)
+    advance(scale, 34, 1100)
+    expect(scale.ratio).toBe(0.85)
+    expect(scale.shadowMapSize).toBe(fullSize)
+    for (const ratio of lowerRatios) {
+      advance(scale, 34, 2100)
+      expect(scale.ratio).toBe(ratio)
+      expect(scale.shadowMapSize).toBe(fullSize)
+    }
+    const floor = lowerRatios.at(-1)
+    advance(scale, 34, 2000)
+    expect(scale.shadowMapSize).toBe(fullSize)
+    advance(scale, 34, 1100)
+    expect(scale.ratio).toBe(floor)
+    expect(scale.shadowMapSize).toBe(fullSize / 2)
 
     advance(scale, 16.666, 5500)
-    expect(scale.shadowMapSize).toBe(1024)
+    expect(scale.shadowMapSize).toBe(fullSize / 2)
     advance(scale, 16.666, 1500)
-    expect(scale.shadowMapSize).toBe(2048)
-    expect(scale.ratio).toBe(0.6)
-    advance(scale, 16.666, 7000)
-    expect(scale.ratio).toBe(0.72)
+    expect(scale.shadowMapSize).toBe(fullSize)
+    expect(scale.ratio).toBe(floor)
+    for (const ratio of [...lowerRatios.slice(0, -1).reverse(), 0.85, 1]) {
+      advance(scale, 16.666, 7000)
+      expect(scale.ratio).toBe(ratio)
+      expect(scale.shadowMapSize).toBe(fullSize)
+    }
   })
 
   it('requires consecutive floor misses without a pause', () => {

@@ -17,11 +17,11 @@ import type { DayParams } from './core/dayClock'
 import { RNG } from './core/rng'
 import { clayMaterial } from './fx/clayMaterial'
 import { VisualQualityController } from './fx/quality'
-import { FULL_SHADOW_MAP_SIZE, ResolutionScale } from './fx/resolution'
+import { FULL_SHADOW_MAP_SIZE, REDUCED_SHADOW_MAP_SIZE, ResolutionScale } from './fx/resolution'
 import { wobble } from './fx/wobble'
 import { PALETTE } from './ui/tokens'
 
-const REDUCED_SHADOW_MAP_SIZE = 1024
+const REDUCED_DPR_CAP = 1.25
 const FULL_SHADOW_RADIUS = 5
 const REDUCED_SHADOW_RADIUS = 2
 
@@ -107,8 +107,10 @@ export function createScene(options: SceneOptions) {
   const renderer = new THREE.WebGLRenderer({ antialias: !options.lowFx })
   let lowFx = options.lowFx || !renderer.extensions.has('EXT_color_buffer_float')
 
-  const resolutionCeiling = () => Math.min(devicePixelRatio, 1.5)
-  renderer.setPixelRatio(lowFx ? 1 : resolutionCeiling())
+  const resolutionCeiling = () => Math.min(devicePixelRatio, lowFx ? REDUCED_DPR_CAP : 1.5)
+  let resolution: ResolutionScale | null = null
+  let lastFrame: number | undefined
+  renderer.setPixelRatio(resolutionCeiling())
   renderer.setSize(innerWidth, innerHeight)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
@@ -228,7 +230,8 @@ export function createScene(options: SceneOptions) {
     key.shadow.radius = REDUCED_SHADOW_RADIUS
     // Enhanced's offscreen scene pass already skips the canvas ACES curve.
     renderer.toneMapping = THREE.NoToneMapping
-    renderer.setPixelRatio(1)
+    renderer.setPixelRatio(resolutionCeiling())
+    if (resolution) startResolutionScaling(resolution.refreshInterval)
     try {
       composer = new EffectComposer(renderer, { frameBufferType: THREE.UnsignedByteType })
       composer.addPass(new RenderPass(scene, camera))
@@ -352,22 +355,21 @@ export function createScene(options: SceneOptions) {
     composer?.setSize(width, height)
   }
 
-  let resolution: ResolutionScale | null = null
-  let lastFrame: number | undefined
   function startResolutionScaling(refreshInterval: number | null): void {
     // Without a usable cadence sample, judge frames against 60 fps.
-    if (!lowFx && composer) resolution = new ResolutionScale(refreshInterval ?? 1000 / 60)
+    resolution = new ResolutionScale(refreshInterval ?? 1000 / 60, lowFx)
+    lastFrame = undefined
   }
   function pauseResolution(): void {
     resolution?.resetWindow()
     lastFrame = undefined
   }
   function scaledPixelRatio(): number {
-    return lowFx ? 1 : resolutionCeiling() * (resolution?.ratio ?? 1)
+    return resolutionCeiling() * (resolution?.ratio ?? 1)
   }
   function updateResolution(timestamp: number): void {
-    if (lowFx || !composer || renderer.getContext().isContextLost()) return
-    if (lastFrame !== undefined) resolution?.sample(timestamp - lastFrame)
+    if (!resolution || renderer.getContext().isContextLost()) return
+    if (lastFrame !== undefined) resolution.sample(timestamp - lastFrame)
     lastFrame = timestamp
 
     const ratio = scaledPixelRatio()
@@ -375,17 +377,18 @@ export function createScene(options: SceneOptions) {
       renderer.setPixelRatio(ratio)
       resizeEffects(innerWidth, innerHeight)
     } else {
-      const size = resolution?.shadowMapSize ?? FULL_SHADOW_MAP_SIZE
+      const size = resolution.shadowMapSize
       const shadow = key.shadow
       if (size === shadow.mapSize.x) return
       shadow.mapSize.setScalar(size)
-      shadow.radius = FULL_SHADOW_RADIUS * size / FULL_SHADOW_MAP_SIZE
+      shadow.radius = lowFx ? REDUCED_SHADOW_RADIUS * size / REDUCED_SHADOW_MAP_SIZE
+        : FULL_SHADOW_RADIUS * size / FULL_SHADOW_MAP_SIZE
       // Three reallocates both targets on the next shadow pass, before drawing the scene.
       shadow.map?.setSize(size, size)
       shadow.mapPass?.setSize(size, size)
     }
     // Ignore the frame interval that crosses a target reallocation.
-    lastFrame = undefined
+    pauseResolution()
   }
 
   const quality = new VisualQualityController(tilt, grain, lowFx)
@@ -441,10 +444,6 @@ export function createScene(options: SceneOptions) {
   function resize(): void {
     frameIsland()
     pauseResolution()
-    if (!composer) {
-      renderer.setSize(innerWidth, innerHeight)
-      return
-    }
     renderer.setDrawingBufferSize(innerWidth, innerHeight, scaledPixelRatio())
     renderer.domElement.style.width = `${innerWidth}px`
     renderer.domElement.style.height = `${innerHeight}px`
