@@ -1581,6 +1581,14 @@ type PondFish = {
   direction: -1 | 1
 }
 
+export function createPondWaterMaterial(): THREE.MeshToonMaterial {
+  const material = clayMaterial(PALETTE.water, { flat: true })
+  material.transparent = true
+  material.opacity = 0.72
+  material.depthWrite = false
+  return material
+}
+
 /** One terrain-clipped water surface for a connected crater basin. */
 export class Pond {
   readonly group = new THREE.Group()
@@ -1628,12 +1636,7 @@ export class Pond {
     this.bed.receiveShadow = !lowFx
     this.group.add(this.bed)
 
-    const material = clayMaterial(PALETTE.water, { flat: true })
-    material.transparent = true
-    material.opacity = 0.72
-    material.depthWrite = false
-    material.side = THREE.FrontSide
-    this.water = new THREE.Mesh(top, material)
+    this.water = new THREE.Mesh(top, createPondWaterMaterial())
     this.water.name = 'pond-water'
     this.water.receiveShadow = !lowFx
     this.group.add(this.water)

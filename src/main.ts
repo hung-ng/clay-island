@@ -150,10 +150,11 @@ world.setChipFx((x, z) => particles.burst({
 const sparks = lowFx ? null : new ParticleBurst(stageRoot, 360, 97, { glow: 2.8, radius: 0.08 })
 const shake = new Shake(reducedMotion)
 const meteor = new Meteor(camera)
+const lightning = new Lightning()
 const wind = new Wind()
 const nudge = new Nudge()
 const rain = new Rain()
-const powers = new PowerManager([meteor, new Lightning(), rain, nudge, wind], {
+const powers = new PowerManager([meteor, lightning, rain, nudge, wind], {
   world,
   island,
   scene,
@@ -646,7 +647,10 @@ const loop = new GameLoop(
       }
       if (frozenGameplay) {
         meteor.warmShaders(lowFx, sceneBundle.warmShaders)
-        rain.warmShaders(sceneBundle.warmShaders)
+        lightning.warmShaders(sceneBundle.warmShaders)
+        rain.warmShaders(lowFx, sceneBundle.warmShaders)
+        nudge.warmShaders(sceneBundle.warmShaders)
+        nightSky.warmShaders(sceneBundle.warmShaders)
       }
     } catch (error) {
       if (renderer.getContext().isContextLost()) pauseRendering('lost')

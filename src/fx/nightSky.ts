@@ -146,6 +146,11 @@ export class NightSky {
     }
   }
 
+  warmShaders(compile: (object: THREE.Object3D) => void): void {
+    compile(this.stars)
+    if (this.fireflies) compile(this.fireflies)
+  }
+
   setLevels(starOpacity: number, fireflyLevel: number): void {
     this.starLevel = starOpacity
     this.fireflyLevel = fireflyLevel

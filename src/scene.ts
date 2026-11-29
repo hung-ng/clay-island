@@ -277,9 +277,16 @@ export function createScene(options: SceneOptions) {
     spareLights.visible = activeLights < budget
   }
 
+  let previousGameplayLighting = false
   function draw(gameplayLighting: boolean): void {
     if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost')
     setPointLightBudget(gameplayLighting)
+    if (gameplayLighting !== previousGameplayLighting) {
+      // Three refreshes the background program when the sky texture changes.
+      // Do that on the handoff frame, with the new light count.
+      sky.texture.needsUpdate = true
+      previousGameplayLighting = gameplayLighting
+    }
     if (composer) {
       try {
         composer.render()
@@ -292,12 +299,12 @@ export function createScene(options: SceneOptions) {
     renderer.render(scene, camera)
   }
 
-  function warmShaders(group: THREE.Group, duringPrologue = false): void {
+  function warmShaders(object: THREE.Object3D, duringPrologue = false): void {
     if (duringPrologue) setPointLightBudget(true)
     const previousTarget = renderer.getRenderTarget()
     renderer.setRenderTarget(composer?.inputBuffer ?? null)
     try {
-      renderer.compile(group, camera, scene)
+      renderer.compile(object, camera, scene)
     } finally {
       renderer.setRenderTarget(previousTarget)
       if (duringPrologue) setPointLightBudget(false)

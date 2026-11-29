@@ -378,15 +378,19 @@ function fallingMeteor(
   }
 }
 
-function dustRing(parent: THREE.Object3D, x: number, y: number, z: number, timeline: Timeline): () => void {
-  const geometry = new THREE.RingGeometry(0.72, 1, 48)
-  const material = new THREE.MeshBasicMaterial({
+function createDustMaterial(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
     color: PALETTE.dirt,
     transparent: true,
     opacity: 0.5,
     depthWrite: false,
     side: THREE.DoubleSide,
   })
+}
+
+function dustRing(parent: THREE.Object3D, x: number, y: number, z: number, timeline: Timeline): () => void {
+  const geometry = new THREE.RingGeometry(0.72, 1, 48)
+  const material = createDustMaterial()
   const ring = new THREE.Mesh(geometry, material)
   ring.name = 'meteor-dust-ring'
   // Cleanup is driven by onBeforeRender; keep the ring renderable at edge casts
@@ -420,6 +424,8 @@ export class Meteor implements Power {
   private readonly heading = new THREE.Vector3()
   private readonly stoneMaterial = firedClay(this.heading)
   private readonly shadow = createGrowingShadow()
+  // Retain the program when individual dust rings dispose their materials.
+  private readonly dustShaderMaterial = createDustMaterial()
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
@@ -431,13 +437,20 @@ export class Meteor implements Power {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute([], 3))
     geometry.setAttribute('color', new THREE.Float32BufferAttribute([], 3))
+    const dustGeometry = new THREE.RingGeometry(0.72, 1, 3)
     const trail = this.trail ??= fireTrail(lowFx)
-    group.add(new THREE.Mesh(geometry, this.stoneMaterial), this.shadow.mesh, trail.mesh)
+    group.add(
+      new THREE.Mesh(geometry, this.stoneMaterial),
+      new THREE.Mesh(dustGeometry, this.dustShaderMaterial),
+      this.shadow.mesh,
+      trail.mesh,
+    )
     try {
       compile(group)
     } finally {
       group.clear()
       geometry.dispose()
+      dustGeometry.dispose()
     }
   }
 

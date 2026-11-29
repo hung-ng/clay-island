@@ -4,6 +4,7 @@ import { clayMaterial } from '../fx/clayMaterial'
 import { wobble } from '../fx/wobble'
 import { PALETTE } from '../ui/tokens'
 import { ISLAND_RADIUS } from '../world/island'
+import { createPondWaterMaterial } from '../world/objects'
 import { resolveInteraction } from './matrix'
 import { applyInteractions } from './outcomes'
 import { impactContext, type Power, type CastCtx } from './power'
@@ -215,6 +216,7 @@ function rainField(
 }
 
 export class Rain implements Power {
+  private readonly pondWaterShaderMaterial = createPondWaterMaterial()
   readonly id = 'rain' as const
   readonly cooldown = 8
   // Unlit and pale so streaks read against both grass and sky.
@@ -231,13 +233,18 @@ export class Rain implements Power {
     side: THREE.DoubleSide,
   })
 
-  warmShaders(compile: (group: THREE.Group) => void): void {
+  warmShaders(lowFx: boolean, compile: (group: THREE.Group) => void): void {
     // Match the live geometry attributes, which select the shader variant.
     const dropGeometry = new THREE.SphereGeometry(0.06, 7, 5)
     const rippleGeometry = new THREE.RingGeometry(0.08, 0.12, 16)
     const drops = new THREE.InstancedMesh(dropGeometry, this.dropMaterial, 0)
     const ripples = new THREE.InstancedMesh(rippleGeometry, this.rippleMaterial, 0)
-    const group = new THREE.Group().add(drops, ripples)
+    const waterGeometry = new THREE.BufferGeometry()
+    waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
+    waterGeometry.setAttribute('normal', new THREE.Float32BufferAttribute([], 3))
+    const water = new THREE.Mesh(waterGeometry, this.pondWaterShaderMaterial)
+    water.receiveShadow = !lowFx
+    const group = new THREE.Group().add(drops, ripples, water)
     try {
       compile(group)
     } finally {
@@ -245,6 +252,7 @@ export class Rain implements Power {
       ripples.dispose()
       dropGeometry.dispose()
       rippleGeometry.dispose()
+      waterGeometry.dispose()
     }
   }
 

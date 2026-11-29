@@ -67,7 +67,7 @@ function gatheringCloud(ctx: CastCtx): Actor {
   }
 }
 
-function boltGeometry(ctx: CastCtx, y0: number): Actor {
+function boltGeometry(ctx: CastCtx, y0: number, material: THREE.MeshBasicMaterial): Actor {
   const points: THREE.Vector3[] = []
   for (let i = 0; i < 8; i++) {
     const progress = i / 7
@@ -78,10 +78,6 @@ function boltGeometry(ctx: CastCtx, y0: number): Actor {
     ))
   }
 
-  // Over-bright so bloom wraps the bolt in a halo; unlit, like real light.
-  const material = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(PALETTE.ghost).multiplyScalar(3.4),
-  })
   const geometries: THREE.BufferGeometry[] = []
   const group = new THREE.Group()
   group.name = 'lightning-bolt'
@@ -124,7 +120,6 @@ function boltGeometry(ctx: CastCtx, y0: number): Actor {
       removed = true
       ctx.island.group.remove(group)
       for (const geometry of geometries) geometry.dispose()
-      material.dispose()
     },
   }
 }
@@ -132,11 +127,25 @@ function boltGeometry(ctx: CastCtx, y0: number): Actor {
 export class Lightning implements Power {
   readonly id = 'lightning' as const
   readonly cooldown = 3
+  // Over-bright so bloom wraps the unlit bolt in a halo.
+  private readonly boltMaterial = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(PALETTE.ghost).multiplyScalar(3.4),
+  })
+
+  warmShaders(compile: (object: THREE.Object3D) => void): void {
+    // Like the bolt tubes, a plane has position, normal, and UV attributes.
+    const geometry = new THREE.PlaneGeometry(1, 1)
+    try {
+      compile(new THREE.Mesh(geometry, this.boltMaterial))
+    } finally {
+      geometry.dispose()
+    }
+  }
 
   cast(ctx: CastCtx): Timeline {
     const y0 = ctx.island.sampleHeight(ctx.x, ctx.z)
     const cloud = gatheringCloud(ctx)
-    const bolt = boltGeometry(ctx, y0)
+    const bolt = boltGeometry(ctx, y0, this.boltMaterial)
 
     return new Timeline()
       .at(0, () => {

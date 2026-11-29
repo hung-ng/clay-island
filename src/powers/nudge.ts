@@ -89,6 +89,15 @@ function targetObject(ctx: CastCtx): THREE.Object3D | undefined {
   return undefined
 }
 
+function createRippleMaterial(color: THREE.ColorRepresentation): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  })
+}
+
 function pokeRipple(ctx: CastCtx): Ripple {
   const segments = 64
   const widths = [-0.17, -0.10, 0.10, 0.17]
@@ -107,12 +116,7 @@ function pokeRipple(ctx: CastCtx): Ripple {
   }
   geometry.setIndex(indices)
 
-  const materials = [PALETTE.cloud, PALETTE.lipShadow].map(color => new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  }))
+  const materials = [PALETTE.cloud, PALETTE.lipShadow].map(createRippleMaterial)
   const ring = new THREE.Mesh(geometry, materials)
   ring.name = 'nudge-poke-ripple'
   ring.frustumCulled = false
@@ -202,6 +206,17 @@ export class Nudge implements Power {
   readonly id = 'nudge' as const
   readonly cooldown = 2
   private ripple: Ripple | null = null
+  private readonly rippleShaderMaterial = createRippleMaterial(PALETTE.cloud)
+
+  warmShaders(compile: (object: THREE.Object3D) => void): void {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
+    try {
+      compile(new THREE.Mesh(geometry, this.rippleShaderMaterial))
+    } finally {
+      geometry.dispose()
+    }
+  }
 
   updateVisuals(): void { this.ripple?.update() }
 
