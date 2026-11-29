@@ -76,7 +76,7 @@ const {
   updateSky,
   applyDay,
   quality,
-  draw,
+  draw: drawScene,
   resize,
   resizeEffects,
   lowFx,
@@ -119,6 +119,7 @@ if (frameProbe) world.bus.on(event => {
   }
 })
 island.group.visible = false
+const draw = (): void => drawScene(island.group.visible)
 
 let flow = initialAppFlow()
 let director: PrologueDirector | null = null
@@ -151,7 +152,8 @@ const shake = new Shake(reducedMotion)
 const meteor = new Meteor(camera)
 const wind = new Wind()
 const nudge = new Nudge()
-const powers = new PowerManager([meteor, new Lightning(), new Rain(), nudge, wind], {
+const rain = new Rain()
+const powers = new PowerManager([meteor, new Lightning(), rain, nudge, wind], {
   world,
   island,
   scene,
@@ -632,6 +634,10 @@ const loop = new GameLoop(
       frameProbe?.beforeDraw()
       draw()
       frameProbe?.afterDraw()
+      if (frozenGameplay) {
+        meteor.warmShaders(lowFx, sceneBundle.warmShaders)
+        rain.warmShaders(sceneBundle.warmShaders)
+      }
     } catch (error) {
       if (renderer.getContext().isContextLost()) pauseRendering('lost')
       else {

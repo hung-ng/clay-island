@@ -250,8 +250,31 @@ export function createScene(options: SceneOptions) {
     }
   }
 
-  function draw(): void {
+  // Three specializes programs by the number of visible lights. Reserve room
+  // for the three closest fires, both impact flashes and the fireworks light.
+  const spareLights = new THREE.Group()
+  for (let i = 0; i < 6; i++) {
+    const light = new THREE.PointLight(0xffffff, 0, 1)
+    light.position.y = 1000
+    spareLights.add(light)
+  }
+  spareLights.visible = false
+  scene.add(spareLights)
+
+  function draw(gameplayLighting: boolean): void {
     if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost')
+    spareLights.visible = false
+    if (gameplayLighting) {
+      let activeLights = 0
+      scene.traverseVisible(object => {
+        if (object instanceof THREE.PointLight && object.layers.test(camera.layers)) activeLights++
+      })
+      const budget = lowFx ? 4 : spareLights.children.length
+      for (const [index, light] of spareLights.children.entries()) {
+        light.visible = index < budget - activeLights
+      }
+      spareLights.visible = activeLights < budget
+    }
     if (composer) {
       try {
         composer.render()
@@ -262,6 +285,16 @@ export function createScene(options: SceneOptions) {
       }
     }
     renderer.render(scene, camera)
+  }
+
+  function warmShaders(group: THREE.Group): void {
+    const previousTarget = renderer.getRenderTarget()
+    renderer.setRenderTarget(composer?.inputBuffer ?? null)
+    try {
+      renderer.compile(group, camera, scene)
+    } finally {
+      renderer.setRenderTarget(previousTarget)
+    }
   }
 
   function resizeEffects(width: number, height: number): void {
@@ -329,6 +362,6 @@ export function createScene(options: SceneOptions) {
 
   return {
     scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resize, resizeEffects, lowFx,
-    frameIsland, setHomeFramingProgress, getFraming: () => framing,
+    frameIsland, setHomeFramingProgress, getFraming: () => framing, warmShaders,
   }
 }

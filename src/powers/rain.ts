@@ -35,7 +35,11 @@ export function rainOffset(
   return { x: 0, z: 0 }
 }
 
-function rainField(ctx: CastCtx): RainActor {
+function rainField(
+  ctx: CastCtx,
+  dropMaterial: THREE.MeshBasicMaterial,
+  rippleMaterial: THREE.MeshBasicMaterial,
+): RainActor {
   const group = new THREE.Group()
   group.name = 'rain-storm'
   group.position.set(ctx.x, 0, ctx.z)
@@ -69,12 +73,6 @@ function rainField(ctx: CastCtx): RainActor {
   group.add(cloud)
 
   const dropGeometry = wobble(new THREE.SphereGeometry(0.06, 7, 5), ctx.rng, 0.012)
-  // Unlit and pale so streaks read against both grass and sky.
-  const dropMaterial = new THREE.MeshBasicMaterial({
-    color: PALETTE.rainDrop,
-    transparent: true,
-    opacity: 0.85,
-  })
   const droplets = new THREE.InstancedMesh(dropGeometry, dropMaterial, DROP_COUNT)
   droplets.name = 'rain-droplets'
   droplets.frustumCulled = false
@@ -82,13 +80,6 @@ function rainField(ctx: CastCtx): RainActor {
   group.add(droplets)
 
   const rippleGeometry = new THREE.RingGeometry(0.08, 0.12, 16)
-  const rippleMaterial = new THREE.MeshBasicMaterial({
-    color: PALETTE.water,
-    transparent: true,
-    opacity: 0.58,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  })
   const ripples = new THREE.InstancedMesh(rippleGeometry, rippleMaterial, RIPPLE_COUNT)
   ripples.name = 'rain-ripples'
   ripples.frustumCulled = false
@@ -107,6 +98,8 @@ function rainField(ctx: CastCtx): RainActor {
   const dropSpeed = new Float32Array(DROP_COUNT)
   const dropPhase = new Float32Array(DROP_COUNT)
   const previousCycle = new Float32Array(DROP_COUNT)
+  const dropGround = new Float64Array(DROP_COUNT)
+  let sampledCraterCount = -1
   for (let i = 0; i < DROP_COUNT; i++) {
     const offset = rainOffset(ctx.x, ctx.z, ctx.rng)
     dropX[i] = offset.x
@@ -151,12 +144,19 @@ function rainField(ctx: CastCtx): RainActor {
     const raining = elapsed >= 1.2 && !Number.isFinite(stoppedAt)
     droplets.visible = raining
     if (raining) {
+      const craterCount = ctx.island.craters.length
+      if (sampledCraterCount !== craterCount) {
+        for (let i = 0; i < DROP_COUNT; i++) {
+          dropGround[i] = ctx.island.sampleHeight(ctx.x + dropX[i]!, ctx.z + dropZ[i]!) + 0.08
+        }
+        sampledCraterCount = craterCount
+      }
       const rainElapsed = elapsed - 1.2
       for (let i = 0; i < DROP_COUNT; i++) {
         const cycle = (rainElapsed * dropSpeed[i]! + dropPhase[i]!) % 1
         const localX = dropX[i]!
         const localZ = dropZ[i]!
-        const ground = ctx.island.sampleHeight(ctx.x + localX, ctx.z + localZ) + 0.08
+        const ground = dropGround[i]!
         const y = THREE.MathUtils.lerp(9, ground, cycle)
         dummy.position.set(localX, y, localZ)
         dummy.rotation.set(0, 0, 0)
@@ -209,9 +209,7 @@ function rainField(ctx: CastCtx): RainActor {
       for (const geometry of cloudGeometries) geometry.dispose()
       for (const material of cloudMaterials) material.dispose()
       dropGeometry.dispose()
-      dropMaterial.dispose()
       rippleGeometry.dispose()
-      rippleMaterial.dispose()
     },
   }
 }
@@ -219,9 +217,37 @@ function rainField(ctx: CastCtx): RainActor {
 export class Rain implements Power {
   readonly id = 'rain' as const
   readonly cooldown = 8
+  // Unlit and pale so streaks read against both grass and sky.
+  private readonly dropMaterial = new THREE.MeshBasicMaterial({
+    color: PALETTE.rainDrop,
+    transparent: true,
+    opacity: 0.85,
+  })
+  private readonly rippleMaterial = new THREE.MeshBasicMaterial({
+    color: PALETTE.water,
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  })
+
+  warmShaders(compile: (group: THREE.Group) => void): void {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
+    const drops = new THREE.InstancedMesh(geometry, this.dropMaterial, 0)
+    const ripples = new THREE.InstancedMesh(geometry, this.rippleMaterial, 0)
+    const group = new THREE.Group().add(drops, ripples)
+    try {
+      compile(group)
+    } finally {
+      drops.dispose()
+      ripples.dispose()
+      geometry.dispose()
+    }
+  }
 
   cast(ctx: CastCtx): Timeline {
-    const actor = rainField(ctx)
+    const actor = rainField(ctx, this.dropMaterial, this.rippleMaterial)
     const y0 = ctx.island.sampleHeight(ctx.x, ctx.z)
     let bloomed = false
     let fishRestored = false

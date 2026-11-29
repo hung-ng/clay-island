@@ -57,6 +57,10 @@ export class ParticleBurst {
       ? new THREE.MeshBasicMaterial({ color: new THREE.Color(PALETTE.unmodulated).multiplyScalar(options.glow) })
       : clayMaterial(PALETTE.unmodulated)
     this.mesh = new THREE.InstancedMesh(geometry, material, max)
+    // Initialize instance colors before the first draw so the first burst can
+    // use the program that the renderer has already linked for the pool.
+    if (max > 0) this.mesh.setColorAt(0, new THREE.Color(0xffffff))
+    this.mesh.count = 0
     this.mesh.name = 'clay-particle-pool'
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.mesh.frustumCulled = false
@@ -95,6 +99,7 @@ export class ParticleBurst {
       if (this.lifetime[index]! <= 0) {
         this.spawn(index, options, baseSize)
         this.mesh.setColorAt(index, color)
+        this.mesh.count = Math.max(this.mesh.count, index + 1)
         spawned++
         this.cursor = (index + 1) % this.max
       }
@@ -109,16 +114,15 @@ export class ParticleBurst {
   }
 
   update(dt: number): void {
-    if (this.disposed) return
-    let changed = false
-    for (let i = 0; i < this.max; i++) {
+    if (this.disposed || this.mesh.count === 0) return
+    let count = 0
+    for (let i = 0; i < this.mesh.count; i++) {
       const life = this.lifetime[i]!
       if (life <= 0) continue
       this.age[i] = this.age[i]! + dt
       if (this.age[i]! >= life) {
         this.lifetime[i] = 0
         this.writeMatrix(i, 0)
-        changed = true
         continue
       }
 
@@ -133,15 +137,17 @@ export class ParticleBurst {
 
       const remaining = 1 - this.age[i]! / life
       this.writeMatrix(i, this.size[i]! * remaining)
-      changed = true
+      count = i + 1
     }
-    if (changed) this.mesh.instanceMatrix.needsUpdate = true
+    this.mesh.count = count
+    this.mesh.instanceMatrix.needsUpdate = true
   }
 
   clear(): void {
     if (this.disposed) return
     this.rng = new RNG(this.seed)
     this.cursor = 0
+    this.mesh.count = 0
     this.age.fill(0)
     this.lifetime.fill(0)
     this.dummy.scale.setScalar(0)

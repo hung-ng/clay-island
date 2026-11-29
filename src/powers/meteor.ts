@@ -24,7 +24,7 @@ type Flight = {
   remove(): void
 }
 
-function growingShadow(parent: THREE.Object3D, x: number, y: number, z: number) {
+function createGrowingShadow() {
   const geometry = new THREE.CircleGeometry(1, 32)
   const material = new THREE.MeshBasicMaterial({
     color: PALETTE.scorch,
@@ -36,20 +36,20 @@ function growingShadow(parent: THREE.Object3D, x: number, y: number, z: number) 
   })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = 'meteor-shadow'
-  mesh.position.set(x, y + 0.045, z)
   mesh.rotation.x = -Math.PI / 2
-  mesh.scale.setScalar(0.2)
-  parent.add(mesh)
   return {
+    mesh,
+    attach: (parent: THREE.Object3D, x: number, y: number, z: number) => {
+      mesh.position.set(x, y + 0.045, z)
+      mesh.scale.setScalar(0.2)
+      material.opacity = 0.18
+      parent.add(mesh)
+    },
     update: (progress: number) => {
       mesh.scale.setScalar(THREE.MathUtils.lerp(0.2, 2.6, progress))
       material.opacity = THREE.MathUtils.lerp(0.18, 0.48, progress)
     },
-    remove: () => {
-      parent.remove(mesh)
-      geometry.dispose()
-      material.dispose()
-    },
+    remove: () => mesh.removeFromParent(),
   }
 }
 
@@ -225,6 +225,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vPuffAppearance.y;`)
   material.customProgramCacheKey = () => 'meteor-clay-puffs'
   const mesh = new THREE.InstancedMesh(geometry, material, count)
   mesh.name = 'meteor-fire-trail'
+  mesh.setColorAt(0, new THREE.Color(0xffffff))
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
 
@@ -246,6 +247,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vPuffAppearance.y;`)
   }))
 
   return {
+    mesh,
     attach: (parent: THREE.Object3D, travel: THREE.Vector3) => {
       heading.copy(travel)
       across.crossVectors(heading, vertical).normalize()
@@ -293,11 +295,12 @@ function fallingMeteor(
   ctx: CastCtx,
   y0: number,
   camera: THREE.PerspectiveCamera,
+  headingUniform: THREE.Vector3,
+  material: THREE.MeshToonMaterial,
+  shadow: ReturnType<typeof createGrowingShadow>,
   getTrail: () => ReturnType<typeof fireTrail>,
 ): Flight {
   const geometry = meteorStone(ctx.rng)
-  const localHeading = new THREE.Vector3()
-  const material = firedClay(localHeading)
   const rock = new THREE.Mesh(geometry, material)
   rock.castShadow = !ctx.lowFx
   const group = new THREE.Group()
@@ -306,7 +309,7 @@ function fallingMeteor(
   group.add(rock)
   parent.add(group)
 
-  const shadow = growingShadow(parent, ctx.x, y0, ctx.z)
+  shadow.attach(parent, ctx.x, y0, ctx.z)
   const light = new THREE.PointLight(PALETTE.lamp, 0, 9)
   const to = new THREE.Vector3(ctx.x, y0, ctx.z)
   const approach = approachFromSpace(parent, camera, to)
@@ -336,7 +339,7 @@ function fallingMeteor(
       const size = apparentScale * THREE.MathUtils.clamp(depth / approach.landingDepth, 0.15, 1.4)
       group.scale.setScalar(size)
       if (!reduced) group.rotation.set(0.20 + progress * 0.64, -0.18 + progress * 1.04, 0.27 + progress * 0.36)
-      localHeading.copy(heading).applyQuaternion(inverseRotation.copy(group.quaternion).invert())
+      headingUniform.copy(heading).applyQuaternion(inverseRotation.copy(group.quaternion).invert())
       shadow.update(travel)
       if (!reduced) trail?.update(group.position, elapsed, size, progress)
     } else {
@@ -361,7 +364,6 @@ function fallingMeteor(
     impact: () => {
       group.removeFromParent()
       geometry.dispose()
-      material.dispose()
       shadow.remove()
       light.position.copy(to)
       light.position.y += 1.1
@@ -415,15 +417,37 @@ export class Meteor implements Power {
   readonly cooldown = 6
   private flightFrame: (() => void) | null = null
   private trail?: ReturnType<typeof fireTrail>
+  private readonly heading = new THREE.Vector3()
+  private readonly stoneMaterial = firedClay(this.heading)
+  private readonly shadow = createGrowingShadow()
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
   updateVisuals(): void { this.flightFrame?.() }
 
+  warmShaders(lowFx: boolean, compile: (group: THREE.Group) => void): void {
+    const group = new THREE.Group()
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute([], 3))
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute([], 3))
+    const trail = this.trail ??= fireTrail(lowFx)
+    group.add(new THREE.Mesh(geometry, this.stoneMaterial), this.shadow.mesh, trail.mesh)
+    try {
+      compile(group)
+    } finally {
+      group.clear()
+      geometry.dispose()
+    }
+  }
+
   cast(ctx: CastCtx): Timeline {
     const y0 = ctx.island.sampleHeight(ctx.x, ctx.z)
     const parent = ctx.island.group
-    const rock = fallingMeteor(parent, ctx, y0, this.camera, () => this.trail ??= fireTrail(ctx.lowFx))
+    const rock = fallingMeteor(
+      parent, ctx, y0, this.camera, this.heading, this.stoneMaterial, this.shadow,
+      () => this.trail ??= fireTrail(ctx.lowFx),
+    )
     const atRisk = new Set<(typeof ctx.world.villagers)[number]>()
     let removeDust: (() => void) | undefined
 

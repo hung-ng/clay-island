@@ -77,6 +77,23 @@ describe('ParticleBurst stage coordinates', () => {
     }
   })
 
+  it('submits only slots up to the last live particle', () => {
+    const pool = new ParticleBurst(new THREE.Group(), 6)
+    const burst = { x: 0, y: 1, z: 0, color: 0xffffff, speed: 1, gravity: 1 }
+    expect(pool.mesh.count).toBe(0)
+    pool.burst({ ...burst, n: 2, life: 2 })
+    pool.burst({ ...burst, n: 3, life: 0.1 })
+    expect(pool.mesh.count).toBe(5)
+    pool.update(0.2)
+    expect(pool.mesh.count).toBe(2)
+
+    pool.burst({ ...burst, n: 1, life: 2 })
+    expect(pool.mesh.count).toBe(6)
+    pool.update(3)
+    expect(pool.mesh.count).toBe(0)
+    expect(pool.activeCount).toBe(0)
+  })
+
   it('clears deterministically and disposes owned resources', () => {
     const parent = new THREE.Group()
     const particles = new ParticleBurst(parent, 2, 12)
