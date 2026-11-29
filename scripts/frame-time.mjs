@@ -2,6 +2,9 @@
 // node scripts/frame-time.mjs output/performance/before
 // CLAY_PROFILE=1 records a DevTools trace and CPU profile.
 // CLAY_SESSION=1 measures the natural prologue, camera, dialogs, and a 12-villager fixture.
+// CLAY_RESOLUTION=1 grows the viewport, then shrinks it to check recovery.
+// CLAY_FIXED_RESOLUTION=1 locks the ceiling for a control run.
+// CLAY_STRESS_WIDTH and CLAY_STRESS_HEIGHT override the 2560 × 1600 viewport.
 // CLAY_CLOSE_VIEW=1 adds a close zoom sample for the tilt-shift pass.
 // CLAY_SOAK_SECONDS=630 adds a sustained session with casts at different targets.
 // CLAY_DIST can point to an already-built baseline. CLAY_GPU_SYNC=1 times GPU completion.
@@ -22,6 +25,12 @@ const args = software
 const profile = process.env.CLAY_PROFILE === '1'
 const lowFx = process.env.CLAY_LOW_FX === '1'
 const session = process.env.CLAY_SESSION === '1'
+const resolution = process.env.CLAY_RESOLUTION === '1'
+const fixedResolution = process.env.CLAY_FIXED_RESOLUTION === '1'
+const stressViewport = {
+  width: Number(process.env.CLAY_STRESS_WIDTH ?? 2560),
+  height: Number(process.env.CLAY_STRESS_HEIGHT ?? 1600),
+}
 const soakSeconds = Number(process.env.CLAY_SOAK_SECONDS ?? 0)
 const viewport = session ? { width: 1440, height: 900 } : { width: 800, height: 540 }
 const outDir = process.env.CLAY_DIST ?? 'dist'
@@ -76,6 +85,7 @@ try {
       renderUpdateMs: stats(frames, 10),
       ...(gpuFrames.length > 0 && { gpuMs: stats(gpuFrames, 11) }),
       longFrames: frames.filter(frame => frame[1] > 33).length,
+      ...(Number.isFinite(last[12]) && { pixelRatios: [...new Set(frames.map(frame => frame[12]))] }),
       calls: stats(frames, 3),
       triangles: stats(frames, 4),
       memory: {
@@ -90,6 +100,7 @@ try {
 
   const query = new URLSearchParams()
   if (lowFx) query.set('lowfx', '1')
+  if (fixedResolution) query.set('fixed-resolution', '1')
   if (process.env.CLAY_GPU_SYNC === '1') query.set('gpu-sync', '1')
   await page.goto(`${url}/?${query}`)
   const play = page.getByRole('button', { name: 'Play now' })
@@ -113,7 +124,41 @@ try {
     await measure(name, start)
   }
 
-  if (session) {
+  let resolutionChanges
+  if (resolution) {
+    const ceiling = Math.min(deviceScaleFactor, 1.5)
+    await sample('Small viewport')
+    const loadStart = await now()
+    await page.setViewportSize(stressViewport)
+    await page.waitForTimeout(6500)
+    const steady = await now()
+    await page.waitForTimeout(3000)
+    const lightStart = await now()
+    await page.setViewportSize(viewport)
+    if (!fixedResolution) {
+      await page.waitForFunction(ratio => window.clayFrameProbe.frames.at(-1)?.[12] === ratio,
+        ceiling, { timeout: 35000 })
+    }
+    const recovered = await now()
+    await page.waitForTimeout(3000)
+    resolutionChanges = await page.evaluate(start => {
+      const frames = window.clayFrameProbe.frames.filter(frame => frame[0] >= start)
+      return frames.filter((frame, i) => frame[12] !== frames[i - 1]?.[12])
+        .map(frame => ({ at: frame[0] - start, ratio: frame[12] }))
+    }, loadStart)
+    console.log('Resolution changes', resolutionChanges)
+    const firstChange = resolutionChanges[1]
+    await measure('Large viewport before scaling', loadStart, firstChange ? loadStart + firstChange.at : steady)
+    await measure('Large viewport steady', steady, lightStart)
+    if (recovered - lightStart > 100) await measure('Recovery', lightStart, recovered)
+    await measure('Small viewport recovered', recovered)
+    await writeFile(`${output}/resolution.json`, JSON.stringify({
+      fixedResolution, stressViewport, loadStart, lightStart, changes: resolutionChanges,
+    }, null, 2))
+    if (!fixedResolution && !resolutionChanges.some(change => change.ratio < ceiling)) {
+      errors.push('The large viewport never caused a downshift. Increase CLAY_STRESS_WIDTH and CLAY_STRESS_HEIGHT.')
+    }
+  } else if (session) {
     await measure('Natural prologue', 0)
     await page.evaluate(() => window.claySessionProbe.populate())
     await expect.poll(() => page.evaluate(() => window.claySessionProbe.snapshot().villagers)).toBe(12)
@@ -258,7 +303,7 @@ try {
   }
 
   const probe = await page.evaluate(() => window.clayFrameProbe)
-  await writeFile(`${output}/frames.json`, JSON.stringify({ ...probe, rows, args, viewport, deviceScaleFactor, lowFx, soakSeconds, errors }, null, 2))
+  await writeFile(`${output}/frames.json`, JSON.stringify({ ...probe, rows, args, viewport, deviceScaleFactor, lowFx, soakSeconds, resolutionChanges, errors }, null, 2))
   if (errors.length) throw new Error(errors.join('\n'))
 } finally {
   try {
