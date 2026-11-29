@@ -17,11 +17,10 @@ import type { DayParams } from './core/dayClock'
 import { RNG } from './core/rng'
 import { clayMaterial } from './fx/clayMaterial'
 import { VisualQualityController } from './fx/quality'
-import { FULL_SHADOW_MAP_SIZE, REDUCED_SHADOW_MAP_SIZE, ResolutionScale } from './fx/resolution'
+import { FULL_SHADOW_MAP_SIZE, pixelRatioCeiling, REDUCED_SHADOW_MAP_SIZE, ResolutionScale } from './fx/resolution'
 import { wobble } from './fx/wobble'
 import { PALETTE } from './ui/tokens'
 
-const REDUCED_DPR_CAP = 1.25
 const FULL_SHADOW_RADIUS = 5
 const REDUCED_SHADOW_RADIUS = 2
 
@@ -105,9 +104,10 @@ type SceneOptions = {
 
 export function createScene(options: SceneOptions) {
   const renderer = new THREE.WebGLRenderer({ antialias: !options.lowFx })
-  let lowFx = options.lowFx || !renderer.extensions.has('EXT_color_buffer_float')
+  const supportsEnhanced = () => renderer.extensions.has('EXT_color_buffer_float')
+  let lowFx = options.lowFx || !supportsEnhanced()
 
-  const resolutionCeiling = () => Math.min(devicePixelRatio, lowFx ? REDUCED_DPR_CAP : 1.5)
+  const resolutionCeiling = () => pixelRatioCeiling(devicePixelRatio, lowFx)
   let resolution: ResolutionScale | null = null
   let lastFrame: number | undefined
   renderer.setPixelRatio(resolutionCeiling())
@@ -357,7 +357,7 @@ export function createScene(options: SceneOptions) {
 
   function startResolutionScaling(refreshInterval: number | null): void {
     // Without a usable cadence sample, judge frames against 60 fps.
-    resolution = new ResolutionScale(refreshInterval ?? 1000 / 60, lowFx)
+    resolution = new ResolutionScale(refreshInterval ?? 1000 / 60, lowFx, resolutionCeiling())
     lastFrame = undefined
   }
   function pauseResolution(): void {
@@ -365,14 +365,18 @@ export function createScene(options: SceneOptions) {
     lastFrame = undefined
   }
   function scaledPixelRatio(): number {
-    return resolutionCeiling() * (resolution?.ratio ?? 1)
+    const ceiling = resolutionCeiling()
+    resolution?.setCeiling(ceiling)
+    return ceiling * (resolution?.ratio ?? 1)
   }
   function updateResolution(timestamp: number): void {
     if (!resolution || renderer.getContext().isContextLost()) return
+    const ceiling = resolutionCeiling()
+    resolution.setCeiling(ceiling)
     if (lastFrame !== undefined) resolution.sample(timestamp - lastFrame)
     lastFrame = timestamp
 
-    const ratio = scaledPixelRatio()
+    const ratio = ceiling * resolution.ratio
     if (ratio !== renderer.getPixelRatio()) {
       renderer.setPixelRatio(ratio)
       resizeEffects(innerWidth, innerHeight)
@@ -454,6 +458,7 @@ export function createScene(options: SceneOptions) {
     scene, stageRoot, camera, renderer, updateSky, applyDay, quality, draw, resize, resizeEffects, lowFx,
     frameIsland, setHomeFramingProgress, getFraming: () => framing, warmShaders,
     startResolutionScaling, pauseResolution, updateResolution,
+    canResumeRendering: () => lowFx || supportsEnhanced(),
     getShadowMapSize: () => renderer.shadowMap.enabled ? key.shadow.map?.width ?? 0 : 0,
   }
 }

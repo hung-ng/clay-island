@@ -712,6 +712,10 @@ renderer.domElement.addEventListener('webglcontextlost', event => {
 })
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   if (rendererState !== 'lost') return
+  if (!sceneBundle.canResumeRendering()) {
+    pauseRendering('unavailable')
+    return
+  }
   rendererState = 'restoring'
   forceSkyRedraw = true
   loop.start()

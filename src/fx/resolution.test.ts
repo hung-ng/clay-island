@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectRefreshInterval, ResolutionScale } from './resolution'
+import { detectRefreshInterval, pixelRatioCeiling, ResolutionScale } from './resolution'
 
 function advance(scale: ResolutionScale, interval: number, duration: number): void {
   for (let time = 0; time + interval <= duration; time += interval) scale.sample(interval)
@@ -136,6 +136,71 @@ describe('adaptive resolution', () => {
       expect(scale.ratio).toBe(ratio)
       expect(scale.shadowMapSize).toBe(fullSize)
     }
+  })
+
+  it.each([
+    { device: 1, levels: [1, 0.85, 0.72, 0.625] },
+    { device: 1.25, levels: [1.25, 1.0625, 0.9, 0.75, 0.625] },
+    { device: 2, levels: [1.25, 1.0625, 0.9, 0.75, 0.625] },
+    { device: 0.5, levels: [0.5] },
+  ])('uses distinct Reduced steps at device DPR $device', ({ device, levels }) => {
+    const ceiling = pixelRatioCeiling(device, true)
+    const scale = new ResolutionScale(1000 / 60, true, ceiling)
+    const dpr = () => scale.ratio * ceiling
+    expect(dpr()).toBe(levels[0])
+    levels.slice(1).forEach((level, index) => {
+      advance(scale, 34, index === 0 ? 1100 : 2100)
+      expect(dpr()).toBeCloseTo(level)
+      expect(scale.shadowMapSize).toBe(1024)
+    })
+    advance(scale, 34, 2000)
+    expect(scale.shadowMapSize).toBe(1024)
+    advance(scale, 34, 1100)
+    expect(scale.shadowMapSize).toBe(512)
+    expect(dpr()).toBe(levels.at(-1))
+
+    advance(scale, 16.666, 7000)
+    expect(scale.shadowMapSize).toBe(1024)
+    expect(dpr()).toBe(levels.at(-1))
+    for (const level of levels.slice(0, -1).reverse()) {
+      advance(scale, 16.666, 7000)
+      expect(dpr()).toBeCloseTo(level)
+    }
+  })
+
+  it('uses real time for the resize interval and shadow hold at 10 fps', () => {
+    const scale = new ResolutionScale(1000 / 60, true, 1)
+    advance(scale, 100, 1000)
+    expect(scale.ratio).toBe(0.85)
+    advance(scale, 100, 1000)
+    expect(scale.ratio).toBe(0.85)
+    advance(scale, 100, 1000)
+    expect(scale.ratio).toBe(0.72)
+    advance(scale, 100, 2000)
+    expect(scale.ratio).toBe(0.625)
+    advance(scale, 100, 2900)
+    expect(scale.shadowMapSize).toBe(1024)
+    scale.sample(100)
+    expect(scale.shadowMapSize).toBe(512)
+  })
+
+  it('cannot use one long stall to spend the shadow hold or the recovery wait', () => {
+    const scale = new ResolutionScale(1000 / 60, true, 0.5)
+    scale.sample(7500)
+    expect(scale.shadowMapSize).toBe(1024)
+    advance(scale, 100, 2000)
+    scale.sample(100)
+    scale.sample(100)
+    scale.sample(7500)
+    expect(scale.shadowMapSize).toBe(1024)
+    advance(scale, 100, 3000)
+    expect(scale.shadowMapSize).toBe(512)
+
+    advance(scale, 16.666, 5900)
+    scale.sample(7500)
+    expect(scale.shadowMapSize).toBe(512)
+    advance(scale, 16.666, 7000)
+    expect(scale.shadowMapSize).toBe(1024)
   })
 
   it('requires consecutive floor misses without a pause', () => {

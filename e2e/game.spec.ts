@@ -282,6 +282,71 @@ test('recovers the same game after WebGL context loss', async ({ page }) => {
   await expect(page.locator('.target-readout')).toHaveClass(/active/)
 })
 
+async function removeFloatSupportOnRestore(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const context = WebGL2RenderingContext.prototype
+    context.getExtension = new Proxy(context.getExtension, {
+      apply(getExtension, receiver, [name]) {
+        const floatColor = name === 'EXT_color_buffer_float' || name === 'EXT_color_buffer_half_float'
+        if (floatColor && sessionStorage.getItem('test.noFloatColor')) return null
+        return Reflect.apply(getExtension, receiver, [name])
+      },
+    })
+  })
+}
+
+async function restoreAfterRemovingFloatSupport(page: Page): Promise<void> {
+  await page.locator('#app canvas').evaluate(element => {
+    const gl = (element as HTMLCanvasElement).getContext('webgl2')!
+    if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('Expected float support before context loss')
+    const extension = gl.getExtension('WEBGL_lose_context')!
+    window.addEventListener('test-restore-without-float', () => {
+      sessionStorage.setItem('test.noFloatColor', 'true')
+      extension.restoreContext()
+    }, { once: true })
+    extension.loseContext()
+  })
+  await expect(page.locator('#splash-message')).toContainText('graphics were interrupted')
+  await expect(page.locator('#photo-btn')).toBeDisabled()
+  await page.evaluate(() => window.dispatchEvent(new Event('test-restore-without-float')))
+}
+
+test('asks for a reload when Enhanced loses float support, then boots Reduced', async ({ page }) => {
+  test.setTimeout(90000)
+  const framebufferErrors: string[] = []
+  page.on('console', message => {
+    if (message.text().includes('INVALID_FRAMEBUFFER_OPERATION')) framebufferErrors.push(message.text())
+  })
+  await removeFloatSupportOnRestore(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Play now' }).click()
+  await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
+  await page.evaluate(() => localStorage.setItem('clayisland.visualQuality', 'enhanced'))
+
+  await restoreAfterRemovingFloatSupport(page)
+  await expect(page.locator('#splash-message')).toContainText('couldn’t start its graphics')
+  await expect(page.locator('#photo-btn')).toBeDisabled()
+  await page.getByRole('button', { name: 'Reload island' }).click()
+  await page.getByRole('button', { name: 'Play now' }).click()
+  await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const reduced = page.getByRole('radio', { name: 'Reduced (required)' })
+  await expect(reduced).toBeChecked()
+  await expect(reduced).toBeDisabled()
+  expect(await page.evaluate(() => localStorage.getItem('clayisland.visualQuality'))).toBe('enhanced')
+  expect(framebufferErrors).toEqual([])
+})
+
+test('recovers Reduced after losing float support', async ({ page }) => {
+  await removeFloatSupportOnRestore(page)
+  await enterGame(page)
+  await restoreAfterRemovingFloatSupport(page)
+  await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Reload island' })).toBeHidden()
+  await page.keyboard.press('1')
+  await expect(page.locator('.target-readout')).toHaveClass(/active/)
+})
+
 test('waits for the postcard to close before starting a queued celebration', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('clayisland.moments', JSON.stringify([
     'fishing-hole', 'flash-fry', 'ghost-story', 'drained', 'new-pond', 'gone-fishing',

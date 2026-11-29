@@ -1,5 +1,7 @@
 const LEVELS = [1, 0.85, 0.72, 0.6] as const
 const REDUCED_LEVELS = [...LEVELS, 0.5] as const
+const REDUCED_DPR_CAP = 1.25
+const REDUCED_DPR_FLOOR = 0.625
 export const FULL_SHADOW_MAP_SIZE = 2048
 export const REDUCED_SHADOW_MAP_SIZE = 1024
 const WINDOW_MS = 1000
@@ -11,6 +13,15 @@ const RETRY_MS = 18000
 // visible resolution for frame rates above that.
 const SLOWEST_BUDGET_MS = 1000 / 60
 
+export function pixelRatioCeiling(deviceDpr: number, lowFx: boolean): number {
+  return Math.min(deviceDpr, lowFx ? REDUCED_DPR_CAP : 1.5)
+}
+
+function reducedLevels(ceiling: number): readonly number[] {
+  const floor = Math.min(1, REDUCED_DPR_FLOOR / ceiling)
+  return [...REDUCED_LEVELS.filter(ratio => ratio > floor), floor]
+}
+
 export function detectRefreshInterval(samples: readonly number[]): number | null {
   const intervals = samples.filter(ms => ms >= 2 && ms <= 50).sort((a, b) => a - b)
   // The shorter intervals identify the refresh period even when a few
@@ -21,6 +32,7 @@ export function detectRefreshInterval(samples: readonly number[]): number | null
 export class ResolutionScale {
   private level = 0
   private elapsed = 0
+  private windowMs = 0
   private frames = 0
   private late = 0
   private healthyMs = 0
@@ -30,20 +42,30 @@ export class ResolutionScale {
   private lastStep: 'up' | 'down' | null = null
   private recoveryMs = RECOVERY_MS
   private readonly budget: number
-  private readonly levels: readonly number[]
+  private levels: readonly number[]
   private readonly fullShadowMapSize: number
 
   constructor(
     readonly refreshInterval: number,
-    lowFx = false,
+    private readonly lowFx = false,
+    private ceiling = REDUCED_DPR_CAP,
   ) {
     this.budget = Math.max(refreshInterval, SLOWEST_BUDGET_MS)
-    this.levels = lowFx ? REDUCED_LEVELS : LEVELS
+    this.levels = lowFx ? reducedLevels(ceiling) : LEVELS
     this.fullShadowMapSize = lowFx ? REDUCED_SHADOW_MAP_SIZE : FULL_SHADOW_MAP_SIZE
   }
 
   get ratio(): number { return this.levels[this.level]! }
   get shadowMapSize(): number { return this.smallShadows ? this.fullShadowMapSize / 2 : this.fullShadowMapSize }
+
+  setCeiling(ceiling: number): void {
+    if (!this.lowFx || this.ceiling === ceiling) return
+    this.ceiling = ceiling
+    this.levels = reducedLevels(ceiling)
+    const floor = this.levels.length - 1
+    this.level = this.smallShadows ? floor : Math.min(this.level, floor)
+    this.resetWindow()
+  }
 
   resetWindow(): void {
     this.healthyMs = 0
@@ -53,22 +75,29 @@ export class ResolutionScale {
 
   sample(interval: number): void {
     if (!Number.isFinite(interval) || interval <= 0) return
-    // One stall can contribute at most three refreshes of evidence.
+    // Score frame quality with capped intervals, but count wall time for the holds.
     const elapsed = Math.min(interval, this.budget * 3)
-    this.sinceStep += elapsed
+    this.sinceStep += interval
+    // A gap that already spans a window breaks the run of consecutive evidence.
+    if (interval >= WINDOW_MS) {
+      this.resetWindow()
+      return
+    }
+    this.windowMs += interval
     this.elapsed += elapsed
     this.frames++
     if (interval > this.budget * 1.2) this.late++
-    if (this.elapsed < WINDOW_MS) return
+    if (this.windowMs < WINDOW_MS) return
 
     const average = this.elapsed / this.frames / this.budget
     const lateFraction = this.late / this.frames
-    const overloaded = average >= 1.15 && lateFraction >= 0.15
+    // A single stalled callback can close a window but cannot establish overload.
+    const overloaded = this.late >= 3 && average >= 1.15 && lateFraction >= 0.15
     const healthy = average <= 1.04 && lateFraction <= 0.1
     const atFloor = this.level === this.levels.length - 1
     this.healthyMs = healthy ? this.healthyMs + this.elapsed : 0
     this.shadowOverloadMs = overloaded && atFloor && !this.smallShadows
-      ? this.shadowOverloadMs + this.elapsed : 0
+      ? this.shadowOverloadMs + this.windowMs : 0
     this.clearSamples()
 
     if (this.sinceStep < MIN_STEP_INTERVAL_MS) return
@@ -78,7 +107,7 @@ export class ResolutionScale {
       else this.level++
       this.recoveryMs = this.lastStep === 'up' && this.sinceStep < RECOVERY_MS ? RETRY_MS : RECOVERY_MS
       this.lastStep = 'down'
-    } else if (this.healthyMs >= this.recoveryMs && this.level > 0) {
+    } else if (this.healthyMs >= this.recoveryMs && (this.level > 0 || this.smallShadows)) {
       if (this.smallShadows) this.smallShadows = false
       else this.level--
       this.lastStep = 'up'
@@ -93,6 +122,7 @@ export class ResolutionScale {
 
   private clearSamples(): void {
     this.elapsed = 0
+    this.windowMs = 0
     this.frames = 0
     this.late = 0
   }
