@@ -22,7 +22,7 @@ import {
 } from './core/appFlow'
 import { createBackgroundTicker } from './core/backgroundTicker'
 import { DayClock, GOLDEN_T, sampleAt } from './core/dayClock'
-import { createFrameProbe } from './core/frameProbe'
+import { createFrameProbe, exposeSessionProbe } from './core/frameProbe'
 import { GameLoop, QuantizedClock } from './core/loop'
 import { Preferences } from './core/preferences'
 import { RNG } from './core/rng'
@@ -111,6 +111,7 @@ let forceSkyRedraw = true
 
 const gameplay = buildInitialWorld(blueprint, startup.lowFx, reducedMotion)
 const { island, world } = gameplay
+if (frameProbe) exposeSessionProbe(world, lowFx)
 stageRoot.add(island.group)
 if (frameProbe) world.bus.on(event => {
   if (event.type === 'power:impact' || event.type === 'power:anticipate') {
@@ -558,6 +559,7 @@ const clock = new QuantizedClock(TIMING.fps)
 const loop = new GameLoop(
   (dt) => {
     if (!simulatesGameplay(flow)) return
+    frameProbe?.beforeSim()
     dayClock.tick(dt)
     const dayKind = dayClock.kind
     world.dayKind = dayKind
@@ -581,8 +583,10 @@ const loop = new GameLoop(
     }
     world.repopulate(dt, rng, lowFx)
     world.reseedForest(dt, rng, lowFx)
+    frameProbe?.afterSim()
   },
   (dt) => {
+    frameProbe?.beforeRender()
     if (handoff === 'swap-next-frame' && swapToFrozenGameplay()) handoff = 'frozen-gameplay-frame'
     const frozenGameplay = handoff === 'frozen-gameplay-frame'
 
