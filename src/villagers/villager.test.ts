@@ -2479,6 +2479,7 @@ describe('villager deferred construction', () => {
 describe('villager performance outcomes', () => {
   type ZapHarness = {
     alive: boolean
+    bus: { emit: ReturnType<typeof vi.fn> }
     zapTime: number
     zapLastQt: number
     x: number
@@ -2497,18 +2498,19 @@ describe('villager performance outcomes', () => {
     updateZap(dt: number, qt: number): void
   }
 
-  it('recovers alive after the full comic lightning zap', () => {
+  it('reports the ghost as it appears and recovers alive afterward', () => {
     const villager = Object.create(Villager.prototype) as ZapHarness
     const rig = createRigStub()
     Object.assign(villager, {
       alive: true,
-      zapTime: 2.4,
+      bus: { emit: vi.fn() },
+      zapTime: 1.4,
       zapLastQt: Number.NEGATIVE_INFINITY,
       x: 1,
       z: 2,
       rig,
       group: { rotation: { z: 0 } },
-      ghost: { visible: true, position: { set: vi.fn() } },
+      ghost: { visible: false, position: { set: vi.fn() } },
       ghostArm: { rotation: { z: 0 } },
       ghostMaterials: [{ opacity: 1 }],
       island: { sampleHeight: () => 0 },
@@ -2517,7 +2519,15 @@ describe('villager performance outcomes', () => {
       world: {} as World,
     })
 
-    villager.updateZap(0.1, 3)
+    villager.updateZap(0.03, 1.43)
+    expect(villager.ghost.visible).toBe(false)
+    expect(villager.bus.emit).not.toHaveBeenCalled()
+    villager.updateZap(0.04, 1.47)
+    expect(villager.ghost.visible).toBe(true)
+    expect(villager.bus.emit).toHaveBeenCalledWith({ type: 'villager:ghost-appeared' })
+    villager.updateZap(0.03, 1.5)
+    expect(villager.bus.emit).toHaveBeenCalledOnce()
+    villager.updateZap(1.1, 3)
 
     expect(villager.alive).toBe(true)
     expect(villager.zapTime).toBe(-1)

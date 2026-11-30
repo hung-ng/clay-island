@@ -1,8 +1,7 @@
 import type { GameEvent } from '../core/events'
-import { PALETTE } from '../ui/tokens'
 
 export type MomentId =
-  | 'fishing-hole'
+  | 'windfall'
   | 'flash-fry'
   | 'first-bloom'
   | 'ghost-story'
@@ -18,71 +17,102 @@ export type MomentId =
   | 'close-call'
   | 'fed'
 
-export type Moment = { id: MomentId; title: string; hint: string; color: string }
+export type Moment = { id: MomentId; title: string; hint: string; note: string }
 
-export const MOMENTS: readonly Moment[] = [
+export const MOMENT_CHAPTERS: readonly { title: string; moments: readonly Moment[] }[] = [
   {
-    id: 'fishing-hole', title: 'Fishing Hole',
-    hint: 'Electricity and water. What could go wrong.', color: PALETTE.water,
+    title: 'Land & water',
+    moments: [
+      {
+        id: 'first-bloom', title: 'First Bloom',
+        hint: 'Bare earth perks up after a shower.',
+        note: 'A shower left a patch of wildflowers behind.',
+      },
+      {
+        id: 'new-pond', title: 'Watering Hole',
+        hint: "A hollow in the ground won't stay dry forever.",
+        note: 'A crater filled with water and became a pond.',
+      },
+      {
+        id: 'windfall', title: 'Windfall',
+        hint: "Ripe fruit doesn't hold on so well in a gust.",
+        note: 'A gust shook fruit loose from a tree.',
+      },
+      {
+        id: 'gone-fishing', title: 'Gone Fishing',
+        hint: 'A pond with fish is worth lingering by.',
+        note: 'A villager cast a line and came back with a fish.',
+      },
+      {
+        id: 'drained', title: 'Drained',
+        hint: 'What happens when something heavy hits standing water?',
+        note: 'A Meteor emptied a pond in a puff of steam.',
+      },
+    ],
   },
   {
-    id: 'flash-fry', title: 'Flash Fry',
-    hint: 'The fire was already lit. It could be more lit.', color: PALETTE.flame,
+    title: 'Fire & shelter',
+    moments: [
+      {
+        id: 'flash-fry', title: 'Flash Fry',
+        hint: 'The campfire likes sparks and strong breezes.',
+        note: 'The campfire roared a little higher.',
+      },
+      {
+        id: 'wildfire', title: 'Wildfire',
+        hint: 'A lone flame needs a neighbor. Embers can travel on the wind.',
+        note: 'Fire jumped to a new spot.',
+      },
+      {
+        id: 'firefighter', title: 'Firefighter',
+        hint: 'A burning tree or roof could use a change in the weather.',
+        note: 'Rain put out the flames.',
+      },
+      {
+        id: 'homewrecker', title: 'Homewrecker',
+        hint: 'How much can a clay roof take?',
+        note: 'A villager lost their home.',
+      },
+      {
+        id: 'they-rebuild', title: 'They Rebuild',
+        hint: 'After a home is lost, give the village time.',
+        note: 'The villagers replaced a lost home.',
+      },
+    ],
   },
   {
-    id: 'first-bloom', title: 'First Bloom',
-    hint: 'Something grows where nothing happened.', color: PALETTE.bloom,
+    title: 'Village life',
+    moments: [
+      {
+        id: 'fed', title: 'Fed',
+        hint: "A hungry villager won't pass up ripe fruit.",
+        note: 'A villager stopped what they were doing for a bite of fruit.',
+      },
+      {
+        id: 'village-grows', title: 'The Village Grows',
+        hint: 'With every bed taken, an empty patch could use a nudge.',
+        note: 'The village marked out a spot for a new home.',
+      },
+      {
+        id: 'close-call', title: 'Close Call',
+        hint: 'Give them a reason to run and room to get away.',
+        note: 'They ran. It landed. They lived.',
+      },
+      {
+        id: 'respects-paid', title: 'Respects Paid',
+        hint: 'A fresh grave seldom stays lonely.',
+        note: 'A villager stopped at a grave to remember someone.',
+      },
+      {
+        id: 'ghost-story', title: 'Ghost Story',
+        hint: "A sharp shock might bring out a villager's other side.",
+        note: 'A ghost waved goodbye, then the villager got back up.',
+      },
+    ],
   },
-  {
-    id: 'ghost-story', title: 'Ghost Story',
-    hint: 'They keep coming back. Sort of.', color: PALETTE.ghost,
-  },
-  {
-    id: 'drained', title: 'Drained',
-    hint: 'You made it. You can unmake it.', color: PALETTE.stone,
-  },
-  {
-    id: 'new-pond', title: 'Watering Hole',
-    hint: 'Make a hole. Then fill it.', color: PALETTE.water,
-  },
-  {
-    id: 'gone-fishing', title: 'Gone Fishing',
-    hint: 'Give them a pond and see what happens.', color: PALETTE.smockB,
-  },
-  {
-    id: 'wildfire', title: 'Wildfire',
-    hint: "You lit one. It didn't stop at one.", color: PALETTE.ember,
-  },
-  {
-    id: 'firefighter', title: 'Firefighter',
-    hint: 'Second thoughts.', color: PALETTE.skyHigh,
-  },
-  {
-    id: 'homewrecker', title: 'Homewrecker',
-    hint: "That was somebody's house.", color: PALETTE.hutClay,
-  },
-  {
-    id: 'they-rebuild', title: 'They Rebuild',
-    hint: 'You broke it. They fixed it.', color: PALETTE.smockC,
-  },
-  {
-    id: 'respects-paid', title: 'Respects Paid',
-    hint: 'Someone remembers.', color: PALETTE.stone,
-  },
-  {
-    id: 'village-grows', title: 'The Village Grows',
-    hint: 'Nudge open ground when there is nowhere left to sleep.',
-    color: PALETTE.hutClay,
-  },
-  {
-    id: 'close-call', title: 'Close Call',
-    hint: 'They ran. It landed. They lived.', color: PALETTE.smockA,
-  },
-  {
-    id: 'fed', title: 'Fed',
-    hint: 'Rain, a tree, and someone hungry.', color: PALETTE.leafB,
-  },
-] as const
+]
+
+export const MOMENTS: readonly Moment[] = MOMENT_CHAPTERS.flatMap(chapter => chapter.moments)
 
 const STORAGE_KEY = 'clayisland.moments'
 const MOMENT_IDS = new Set<string>(MOMENTS.map(moment => moment.id))
@@ -93,14 +123,9 @@ export interface JournalStorage {
   setItem(key: string, value: string): void
 }
 
-type MomentState = {
-  deaths: number
-  craters: { x: number; z: number }[]
-}
-
 export class Journal {
   private readonly unlockedSet = new Set<MomentId>()
-  private readonly state: MomentState = { deaths: 0, craters: [] }
+  private readonly craters: { x: number; z: number }[] = []
 
   constructor(private readonly storage: JournalStorage | null = null) {
     this.load()
@@ -120,15 +145,13 @@ export class Journal {
 
   reset(): void {
     this.unlockedSet.clear()
-    this.state.deaths = 0
-    this.state.craters.length = 0
+    this.craters.length = 0
     this.save()
   }
 
   private match(event: GameEvent): MomentId | null {
     switch (event.type) {
-      case 'power:impact':
-        return event.power === 'lightning' && event.target === 'pond' ? 'fishing-hole' : null
+      case 'fruit:windfall': return 'windfall'
       case 'campfire:flared': return 'flash-fry'
       case 'flower:bloomed': return 'first-bloom'
       case 'villager:fished': return 'gone-fishing'
@@ -138,19 +161,17 @@ export class Journal {
       case 'villager:escaped': return 'close-call'
       case 'villager:ate': return 'fed'
       case 'burnt': return event.kind === 'hut' ? 'homewrecker' : null
-      case 'villager:died':
-        this.state.deaths++
-        return this.state.deaths >= 3 ? 'ghost-story' : null
+      case 'villager:ghost-appeared': return 'ghost-story'
       // `bySpread` is the lesson: fire jumps from tree to tree on its own.
       // The old `burning >= 5` was a body count, and taught nothing.
       case 'fire:ignited': return event.bySpread ? 'wildfire' : null
-      case 'fire:doused': return event.byRain && event.burning >= 1 ? 'firefighter' : null
+      case 'fire:doused': return event.byRain && event.kind !== 'campfire' ? 'firefighter' : null
       case 'pond:emptied': return 'drained'
       case 'crater:created':
-        this.state.craters.push({ x: event.x, z: event.z })
+        this.craters.push({ x: event.x, z: event.z })
         return null
       case 'pond:created':
-        return this.state.craters.some(crater => (
+        return this.craters.some(crater => (
           Math.hypot(crater.x - event.x, crater.z - event.z) <= CRATER_MATCH_RADIUS
         )) ? 'new-pond' : null
       default: return null

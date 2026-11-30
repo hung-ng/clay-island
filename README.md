@@ -22,7 +22,7 @@ To play with the keyboard, press `1`, `2`, `3`, `4`, or `5` to arm a power, move
 - A six-minute day/night cycle drives keyframed light, stars, fireflies, and villager sleep schedules, with Auto/Day/Night overrides in Settings.
 - The island, clay meshes, textures, particles, foley, ambient bed, and reactive ambient sounds are procedural. Runtime gameplay ships no model, texture, font, or audio assets.
 - A complete power × target matrix makes every one of the 35 cells explicit and testable.
-- Fifteen event-driven Moments persist locally and appear as pressed thumbprints in a focus-trapped DOM clay tablet.
+- Fifteen event-driven Moments persist locally. The Journal groups their illustrated prints by chapter and shows a clue or discovery note for each one.
 - `prefers-reduced-motion` and `?lowfx=1` retain full keyboard play and the same readable DOM journal.
 
 ## Verify locally

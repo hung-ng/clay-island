@@ -813,6 +813,7 @@ describe('World hut relocation', () => {
     expect(abandoned.dispose).not.toHaveBeenCalled()
 
     expect(world.commitBuildSite(site!)).toBe(true)
+    expect(site?.group.userData.rebuildingRuin).toBe(true)
     expect(world.huts).toEqual([site])
     expect(world.island.group.remove).toHaveBeenCalledWith(abandoned.group)
     expect(abandoned.dispose).toHaveBeenCalledOnce()
@@ -861,6 +862,24 @@ describe('World hut relocation', () => {
 })
 
 describe('World campfire recovery', () => {
+  it('reports the fire Rain actually douses when a distant tree is burning', () => {
+    const world = makeWorld()
+    world.campfire = new Campfire(0, 0, 0, new RNG(1), false, 'lit')
+    const tree = addTree(world, 'tree-a', 9, 0)
+    tree.ignite()
+    const record = vi.fn()
+    world.bus.on(record)
+
+    world.douseNear(0, 0, 4, true)
+    expect(tree.burning).toBe(true)
+    expect(record).toHaveBeenCalledExactlyOnceWith({ type: 'fire:doused', byRain: true, kind: 'campfire' })
+
+    record.mockClear()
+    world.douseNear(9, 0, 4, true)
+    expect(tree.burning).toBe(false)
+    expect(record).toHaveBeenCalledExactlyOnceWith({ type: 'fire:doused', byRain: true, kind: 'tree' })
+  })
+
   it('scatters a doused campfire when its ground becomes submerged', () => {
     const crater = { x: 5, z: 0, radius: 3, depth: 1.5 }
     const world = floodedWorld([crater])
@@ -1301,8 +1320,10 @@ describe('World suggestions and village growth', () => {
     const events: string[] = []
     world.bus.on(event => events.push(event.type))
 
+    expect(world.hasFoundedHut).toBe(false)
     const hut = world.foundHutAt(4, 0, new RNG(1))
 
+    expect(world.hasFoundedHut).toBe(true)
     expect(hut?.state).toBe('site')
     expect(world.huts).toContain(hut)
     expect(world.island.group.add).toHaveBeenCalledWith(hut?.group)

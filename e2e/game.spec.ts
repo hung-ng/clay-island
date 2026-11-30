@@ -206,23 +206,22 @@ test.describe('touch casting', () => {
     await enterGame(page)
     await page.getByRole('button', { name: /^Journal/ }).tap()
     const clue = page.locator('.journal-hint')
-    const prints = page.getByRole('gridcell')
-    await expect(clue).toHaveText('Choose a print for a clue')
+    await expect(clue).toHaveText('Bare earth perks up after a shower.')
 
-    const first = prints.nth(0)
+    const first = page.locator('[data-moment="windfall"]')
     await first.tap()
     await expect(first).toHaveAttribute('aria-selected', 'true')
-    const firstClue = 'Electricity and water. What could go wrong.'
+    const firstClue = "Ripe fruit doesn't hold on so well in a gust."
     await expect(clue).toHaveText(firstClue)
     const heading = (await page.getByRole('heading', { name: 'Journal' }).boundingBox())!
     await page.touchscreen.tap(heading.x + heading.width / 2, heading.y + heading.height / 2)
     await expect(clue).toHaveText(firstClue)
 
-    const second = prints.nth(1)
+    const second = page.locator('[data-moment="flash-fry"]')
     await second.tap()
     await expect(first).toHaveAttribute('aria-selected', 'false')
     await expect(second).toHaveAttribute('aria-selected', 'true')
-    await expect(clue).toHaveText('The fire was already lit. It could be more lit.')
+    await expect(clue).toHaveText('The campfire likes sparks and strong breezes.')
   })
 })
 
@@ -236,13 +235,60 @@ test.describe('gameplay dialogs', () => {
     const meteor = page.locator('[data-power="meteor"]')
     await page.keyboard.press('1')
     await expect(target).toHaveClass(/active/)
-    await page.getByRole('button', { name: /^Journal/ }).click()
+    const trigger = page.getByRole('button', { name: /^Journal/ })
+    await trigger.click()
     const journal = page.getByRole('dialog', { name: 'Journal' })
     await expect(journal).toBeVisible()
     await expect(target).not.toHaveClass(/active/)
     await page.keyboard.press('Escape')
     await expect(journal).toBeHidden()
+    await expect(trigger).toBeFocused()
     await expect(meteor).toBeEnabled()
+  })
+
+  test('browses Journal clues and reads a discovery after reload', async ({ page }) => {
+    const trigger = page.getByRole('button', { name: /^Journal/ })
+    const journal = page.getByRole('dialog', { name: 'Journal' })
+    const close = journal.getByRole('button', { name: 'Close journal' })
+    const clue = journal.locator('.journal-hint')
+    const bloom = journal.locator('[data-moment="first-bloom"]')
+    const flash = journal.locator('[data-moment="flash-fry"]')
+
+    await trigger.click()
+    await expect(close).toBeFocused()
+    await expect(journal.getByRole('gridcell')).toHaveCount(15)
+    await flash.hover()
+    await expect(clue).toHaveText('The campfire likes sparks and strong breezes.')
+    await close.hover()
+    await expect(clue).toHaveText('Bare earth perks up after a shower.')
+    await page.keyboard.press('Tab')
+    await expect(bloom).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(journal.locator('[data-moment="new-pond"]')).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowDown')
+    await expect(flash).toBeFocused()
+    await expect(flash).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('Tab')
+    await expect(close).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+
+    await page.keyboard.press('2')
+    await expect(page.locator('.target-name')).toHaveText('over the campfire')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.moment-toast.show')).toContainText('Flash Fry')
+
+    const expectDiscovery = async (): Promise<void> => {
+      await trigger.click()
+      await expect(journal.getByText('1 of 15 moments')).toBeVisible()
+      await expect(journal.getByRole('gridcell', { name: 'Flash Fry', exact: true })).toHaveAttribute('aria-selected', 'true')
+      await expect(clue).toHaveText('The campfire roared a little higher.')
+      await expect(journal.getByText('Pick an empty print for a clue.', { exact: true })).toHaveCount(0)
+    }
+    await expectDiscovery()
+    await enterGame(page)
+    await expectDiscovery()
   })
 
   test('the postcard accepts digits and exports a PNG', async ({ page }) => {
@@ -349,7 +395,7 @@ test('recovers Reduced after losing float support', async ({ page }) => {
 
 test('waits for the postcard to close before starting a queued celebration', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('clayisland.moments', JSON.stringify([
-    'fishing-hole', 'flash-fry', 'ghost-story', 'drained', 'new-pond', 'gone-fishing',
+    'windfall', 'flash-fry', 'ghost-story', 'drained', 'new-pond', 'gone-fishing',
     'wildfire', 'firefighter', 'homewrecker', 'they-rebuild', 'respects-paid', 'village-grows',
     'close-call', 'fed',
   ])))

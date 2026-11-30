@@ -126,6 +126,21 @@ function castContext(target: string, options: {
 }
 
 describe('Wind', () => {
+  it.each([false, true])('reports Windfall after a successful fruit drop with reduced motion %s', (reduced) => {
+    const tree = { x: 4, z: 0, sway: vi.fn() }
+    const { ctx, world } = castContext('tree', { trees: [tree], reduced })
+    const record = vi.fn()
+    ctx.bus.on(record)
+
+    new Wind().cast(ctx).update(4)
+    expect(record).not.toHaveBeenCalledWith({ type: 'fruit:windfall' })
+
+    world.dropFruitNear.mockReturnValue(1)
+    world.dropFruitFrom.mockReturnValue(true)
+    new Wind().cast(ctx).update(4)
+    expect(record).toHaveBeenCalledWith({ type: 'fruit:windfall' })
+  })
+
   it('keeps the anticipation and impact beats when aimed at a tree', () => {
     const tree = { x: 4, z: 0, sway: vi.fn() }
     const { ctx, world } = castContext('tree', { trees: [tree] })

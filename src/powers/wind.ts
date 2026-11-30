@@ -164,7 +164,9 @@ export class Wind implements Power {
     }
     if (reduced) {
       timeline.at(WIND.anticipationSeconds + WIND.fruitDropDelaySeconds, () => {
-        ctx.world.dropFruitNear(ctx.x, ctx.z, WIND.radius, ctx.rng, ctx.lowFx)
+        if (ctx.world.dropFruitNear(ctx.x, ctx.z, WIND.radius, ctx.rng, ctx.lowFx) > 0) {
+          ctx.bus.emit({ type: 'fruit:windfall' })
+        }
       })
     }
 
@@ -190,7 +192,9 @@ export class Wind implements Power {
             if (arrival === null) continue
             tree.sway(direction.x, direction.z, wave.bendSeconds, arrival)
             atArrival(tree, () => {
-              ctx.world.dropFruitFrom(tree, ctx.rng, ctx.lowFx)
+              if (ctx.world.dropFruitFrom(tree, ctx.rng, ctx.lowFx)) {
+                ctx.bus.emit({ type: 'fruit:windfall' })
+              }
             }, WIND.fruitDropDelaySeconds)
           }
         }

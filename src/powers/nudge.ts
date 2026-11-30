@@ -22,6 +22,7 @@ export type GroundNudgeCtx = {
   capacity: number
   huts: number
   buildable: boolean
+  hasFoundedHut: boolean
   /** A founded site nobody has finished yet. One at a time. */
   pendingSite: boolean
   /** Normal trees without fruit, available to chop. */
@@ -37,11 +38,8 @@ export type GroundNudgeCtx = {
  * Ground-nudge means one thing — *tend to this spot* — and both the village's
  * needs and the ground itself decide the outcome.
  *
- * This is a weighted roll, not a ladder. A ladder made `build` the deterministic
- * winner: capacity is 2 x built huts, so a starting village is already "full",
- * and every nudge founded a hut until the cap. Rolling keeps the growth valve
- * meaningful while letting the place speak — nudge a stand of trees and they
- * are likely to chop, nudge the shore and they are likely to fish.
+ * The first valid housing nudge founds a home. After that, nearby resources
+ * compete with housing needs in the weighted roll.
  */
 export function groundNudge(ctx: GroundNudgeCtx): SuggestionKind {
   // Unbuildable ground carries no meaning beyond "stand here".
@@ -49,14 +47,16 @@ export function groundNudge(ctx: GroundNudgeCtx): SuggestionKind {
   // No fire is an emergency, not a preference. It skips the roll.
   if (ctx.needsFire) return 'makeFire'
 
-  const options: { kind: SuggestionKind; weight: number }[] = [
-    { kind: 'gather', weight: 2 },
-  ]
   // The growth valve: a new home only when the old ones are full, the cap has
   // room, and no founded site is already standing empty.
   const pressed = ctx.living >= ctx.capacity
     && ctx.huts < MAX_HUTS
     && !ctx.pendingSite
+  if (pressed && ctx.living > 0 && !ctx.hasFoundedHut) return 'build'
+
+  const options: { kind: SuggestionKind; weight: number }[] = [
+    { kind: 'gather', weight: 2 },
+  ]
   if (pressed) options.push({ kind: 'build', weight: 5 })
   if (ctx.fruitTreesNear > 0) {
     options.push({ kind: 'harvest', weight: Math.min(3, ctx.fruitTreesNear) + 1 })

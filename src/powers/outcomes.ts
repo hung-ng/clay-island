@@ -36,6 +36,7 @@ function suggestionFor(ctx: CastCtx): ResolvedSuggestion | null {
         capacity: ctx.world.capacity(),
         huts: ctx.world.huts.filter(hut => hut.state !== 'abandoned').length,
         buildable,
+        hasFoundedHut: ctx.world.hasFoundedHut,
         pendingSite: ctx.world.pendingSite(),
         treesNear: ctx.world.treesNear(ctx.x, ctx.z, NUDGE_SENSE_RADIUS),
         fruitTreesNear: ctx.world.fruitTreesNear(ctx.x, ctx.z, NUDGE_SENSE_RADIUS),

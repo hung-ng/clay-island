@@ -10,9 +10,7 @@ function memoryStorage(initial: Record<string, string> = {}): JournalStorage {
   }
 }
 
-const lightningPond: GameEvent = {
-  type: 'power:impact', power: 'lightning', target: 'pond', x: 0, z: 0,
-}
+const windfall: GameEvent = { type: 'fruit:windfall' }
 
 describe('MOMENTS', () => {
   it('has exactly 15 moments with unique ids', () => {
@@ -20,26 +18,27 @@ describe('MOMENTS', () => {
     expect(new Set(MOMENTS.map(moment => moment.id)).size).toBe(15)
   })
 
-  it('every moment has a title and a hint', () => {
+  it('every moment has a title, a clue, and a discovery note', () => {
     for (const moment of MOMENTS) {
       expect(moment.title.length).toBeGreaterThan(0)
       expect(moment.hint.length).toBeGreaterThan(0)
+      expect(moment.note.length).toBeGreaterThan(0)
     }
   })
 })
 
 describe('Journal.observe', () => {
-  it('unlocks fishing-hole on lightning + pond', () => {
+  it('unlocks Windfall when Wind drops fruit', () => {
     const journal = new Journal(memoryStorage())
-    expect(journal.observe(lightningPond)?.id).toBe('fishing-hole')
-    expect(journal.has('fishing-hole')).toBe(true)
+    expect(journal.observe(windfall)?.id).toBe('windfall')
+    expect(journal.has('windfall')).toBe(true)
     expect(journal.count()).toBe(1)
   })
 
-  it('does not unlock fishing-hole on lightning + tree', () => {
+  it('does not count Lightning striking a pond as a Moment', () => {
     const journal = new Journal(memoryStorage())
     const event: GameEvent = {
-      type: 'power:impact', power: 'lightning', target: 'tree', x: 0, z: 0,
+      type: 'power:impact', power: 'lightning', target: 'pond', x: 0, z: 0,
     }
     expect(journal.observe(event)).toBeNull()
     expect(journal.count()).toBe(0)
@@ -47,17 +46,18 @@ describe('Journal.observe', () => {
 
   it('unlocking twice is a no-op and returns null the second time', () => {
     const journal = new Journal(memoryStorage())
-    expect(journal.observe(lightningPond)).not.toBeNull()
-    expect(journal.observe(lightningPond)).toBeNull()
+    expect(journal.observe(windfall)).not.toBeNull()
+    expect(journal.observe(windfall)).toBeNull()
     expect(journal.count()).toBe(1)
   })
 
-  it('ghost-story needs three deaths, not two', () => {
+  it('unlocks Ghost Story when a ghost appears', () => {
     const journal = new Journal(memoryStorage())
     const died: GameEvent = { type: 'villager:died', cause: 'meteor' }
     expect(journal.observe(died)).toBeNull()
     expect(journal.observe(died)).toBeNull()
-    expect(journal.observe(died)?.id).toBe('ghost-story')
+    expect(journal.observe(died)).toBeNull()
+    expect(journal.observe({ type: 'villager:ghost-appeared' })?.id).toBe('ghost-story')
   })
 
   it('no longer carries Full Harvest, which only ever duplicated Fed', () => {
@@ -85,11 +85,11 @@ describe('Journal.observe', () => {
     expect(journal.observe({ type: 'villager:ate' })?.id).toBe('fed')
   })
 
-  it('unlocks Firefighter when Rain douses at least one active fire', () => {
+  it.each(['tree', 'hut'] as const)('unlocks Firefighter when Rain saves a %s', (kind) => {
     const journal = new Journal(memoryStorage())
-    expect(journal.observe({ type: 'fire:doused', byRain: false, burning: 3 })).toBeNull()
-    expect(journal.observe({ type: 'fire:doused', byRain: true, burning: 0 })).toBeNull()
-    expect(journal.observe({ type: 'fire:doused', byRain: true, burning: 1 })?.id)
+    expect(journal.observe({ type: 'fire:doused', byRain: false, kind })).toBeNull()
+    expect(journal.observe({ type: 'fire:doused', byRain: true, kind: 'campfire' })).toBeNull()
+    expect(journal.observe({ type: 'fire:doused', byRain: true, kind })?.id)
       .toBe('firefighter')
   })
 
@@ -134,16 +134,16 @@ describe('Journal persistence', () => {
   it('persists unlocks to storage and reloads them', () => {
     const storage = memoryStorage()
     const first = new Journal(storage)
-    first.observe(lightningPond)
+    first.observe(windfall)
     const second = new Journal(storage)
-    expect(second.has('fishing-hole')).toBe(true)
+    expect(second.has('windfall')).toBe(true)
     expect(second.count()).toBe(1)
   })
 
   it('survives a corrupt stored value without throwing', () => {
     const journal = new Journal(memoryStorage({ 'clayisland.moments': '{{{not json' }))
     expect(journal.count()).toBe(0)
-    expect(() => journal.observe(lightningPond)).not.toThrow()
+    expect(() => journal.observe(windfall)).not.toThrow()
   })
 
   it('survives a stored value of the wrong shape', () => {
@@ -153,16 +153,26 @@ describe('Journal persistence', () => {
 
   it('ignores unknown ids in storage', () => {
     const journal = new Journal(memoryStorage({
-      'clayisland.moments': '["fishing-hole","full-harvest","not-a-moment"]',
+      'clayisland.moments': '["ghost-story","fishing-hole","full-harvest","not-a-moment"]',
     }))
     expect(journal.count()).toBe(1)
-    expect(journal.has('fishing-hole')).toBe(true)
+    expect(journal.has('ghost-story')).toBe(true)
+  })
+
+  it('requires Windfall to complete a Journal from before it was added', () => {
+    const ids = MOMENTS.map(({ id }) => id === 'windfall' ? 'fishing-hole' : id)
+    const journal = new Journal(memoryStorage({ 'clayisland.moments': JSON.stringify(ids) }))
+
+    expect(journal.count()).toBe(14)
+    expect(journal.has('flash-fry')).toBe(true)
+    expect(journal.observe(windfall)?.id).toBe('windfall')
+    expect(journal.count()).toBe(15)
   })
 
   it('reset clears everything', () => {
     const storage = memoryStorage()
     const journal = new Journal(storage)
-    journal.observe(lightningPond)
+    journal.observe(windfall)
     journal.reset()
     expect(journal.count()).toBe(0)
     expect(new Journal(storage).count()).toBe(0)

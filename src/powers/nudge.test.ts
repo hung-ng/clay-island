@@ -8,6 +8,7 @@ const ctx = (o: Partial<GroundNudgeCtx> = {}): GroundNudgeCtx => ({
   capacity: 6,
   huts: 3,
   buildable: true,
+  hasFoundedHut: true,
   pendingSite: false,
   treesNear: 0,
   fruitTreesNear: 0,
@@ -37,6 +38,15 @@ describe('ground nudge resolves from the village needs', () => {
 
   it('can found a hut when housing is pressed and there is room to grow', () => {
     expect(kinds({ living: 6, capacity: 6, huts: 3 })).toContain('build')
+  })
+
+  it('guarantees the first founding even when other suggestions compete', () => {
+    const full = { hasFoundedHut: false, living: 6, capacity: 6, treesNear: 2, stockedPondNear: true }
+    expect(kinds(full)).toEqual(new Set(['build']))
+    expect(kinds({ ...full, buildable: false })).toEqual(new Set(['gather']))
+    expect(kinds({ ...full, needsFire: true })).toEqual(new Set(['makeFire']))
+    expect(kinds({ ...full, pendingSite: true })).not.toContain('build')
+    expect(kinds({ ...full, living: 5 })).not.toContain('build')
   })
 
   it('does not always found a hut, even when housing is pressed', () => {

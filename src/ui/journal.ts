@@ -1,5 +1,7 @@
-import { MOMENTS, type Journal, type Moment, type MomentId } from '../discovery/moments'
+import { MOMENTS, MOMENT_CHAPTERS, type Journal, type Moment, type MomentId } from '../discovery/moments'
 import { createModalBackground } from './modal'
+
+const CLOSE_MS = 180
 
 export type CelebrationRewardStatus = 'ready' | 'queued' | 'active'
 
@@ -49,10 +51,12 @@ export function createJournalUI(
   const trigger = document.querySelector<HTMLButtonElement>('#journal-btn')
   if (!trigger) throw new Error('journal button must exist before journal UI')
   trigger.setAttribute('aria-expanded', 'false')
+  trigger.setAttribute('aria-controls', 'journal-dialog')
 
   const layer = document.createElement('div')
   layer.id = 'journal-layer'
   layer.hidden = true
+  layer.inert = true
   layer.classList.toggle('lowfx', options.lowFx)
 
   const backdrop = document.createElement('div')
@@ -66,6 +70,9 @@ export function createJournalUI(
   dialog.setAttribute('aria-labelledby', 'journal-heading')
   dialog.tabIndex = -1
 
+  const header = document.createElement('header')
+  header.className = 'journal-header'
+
   const heading = document.createElement('h2')
   heading.id = 'journal-heading'
   heading.textContent = 'Journal'
@@ -74,23 +81,42 @@ export function createJournalUI(
   count.className = 'journal-progress'
   count.setAttribute('aria-live', 'polite')
 
+  const progress = document.createElement('progress')
+  progress.className = 'journal-meter'
+  progress.max = MOMENTS.length
+  progress.setAttribute('aria-hidden', 'true')
+
   const closeButton = document.createElement('button')
   closeButton.type = 'button'
   closeButton.className = 'journal-close'
-  closeButton.textContent = 'Close'
+  closeButton.textContent = '×'
   closeButton.setAttribute('aria-label', 'Close journal')
 
-  const slab = document.createElement('div')
-  slab.className = 'journal-slab'
+  const pages = document.createElement('div')
+  pages.className = 'journal-pages'
 
   const grid = document.createElement('div')
   grid.className = 'moment-grid'
   grid.setAttribute('role', 'grid')
   grid.setAttribute('aria-label', 'Journal moments')
 
+  const detail = document.createElement('div')
+  detail.className = 'journal-detail'
+  const detailArt = document.createElement('span')
+  detailArt.className = 'journal-stamp'
+  detailArt.setAttribute('aria-hidden', 'true')
+  const detailCopy = document.createElement('div')
+  detailCopy.className = 'journal-detail-copy'
+  detailCopy.setAttribute('aria-live', 'polite')
+  detailCopy.setAttribute('aria-atomic', 'true')
+  const detailChapter = document.createElement('p')
+  detailChapter.className = 'journal-detail-chapter'
+  const detailTitle = document.createElement('h3')
+  detailTitle.className = 'journal-entry-title'
   const hint = document.createElement('p')
   hint.className = 'journal-hint'
-  hint.setAttribute('aria-live', 'polite')
+  detailCopy.append(detailChapter, detailTitle, hint)
+  detail.append(detailArt, detailCopy)
 
   const celebrateButton = document.createElement('button')
   celebrateButton.type = 'button'
@@ -98,71 +124,120 @@ export function createJournalUI(
   celebrateButton.hidden = true
   celebrateButton.setAttribute('aria-live', 'polite')
 
+  const seal = document.createElement('span')
+  seal.className = 'journal-seal'
+  seal.textContent = '✓'
+  seal.hidden = true
+  seal.setAttribute('aria-hidden', 'true')
+
+  const summary = document.createElement('div')
+  summary.className = 'journal-summary'
+  summary.append(seal, count, celebrateButton)
+  header.append(heading, summary, progress)
+
   const hoverMedia = window.matchMedia('(any-hover: hover)')
-  let selected: Moment | null = null
-  let hovered: Moment | null = null
-  let focused: Moment | null = null
-  const syncHint = (): void => {
-    const moment = hovered ?? focused ?? selected
-    hint.textContent = moment
-      ? (journal.has(moment.id) ? moment.title : moment.hint)
-      : 'Choose a print for a clue'
+  let selected = 0
+  let hovered: number | null = null
+  let unlocked: ReadonlySet<MomentId> = new Set()
+
+  const rows = MOMENT_CHAPTERS.length
+  const columns = MOMENT_CHAPTERS[0]!.moments.length
+  const tiles: {
+    button: HTMLButtonElement
+    title: HTMLSpanElement
+    moment: Moment
+    chapter: string
+    position: string
+  }[] = []
+
+  const showDetail = (): void => {
+    const entry = tiles[hovered ?? selected]!
+    const discovered = unlocked.has(entry.moment.id)
+    detail.classList.toggle('unlocked', discovered)
+    detailArt.style.setProperty('--stamp-position', entry.position)
+    detailChapter.textContent = discovered ? entry.chapter : 'Clue'
+    detailTitle.hidden = !discovered
+    detailTitle.textContent = discovered ? entry.moment.title : ''
+    hint.textContent = discovered ? entry.moment.note : entry.moment.hint
   }
 
-  const tiles = MOMENTS.map((moment, index) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'moment-tile'
-    button.dataset.moment = moment.id
-    button.dataset.index = String(index)
-    button.setAttribute('role', 'gridcell')
-    grid.appendChild(button)
+  const selectTile = (index: number): void => {
+    selected = index
+    hovered = null
+    tiles.forEach(({ button }, tileIndex) => {
+      button.tabIndex = tileIndex === selected ? 0 : -1
+      button.setAttribute('aria-selected', String(tileIndex === selected))
+    })
+    showDetail()
+  }
 
-    button.setAttribute('aria-selected', 'false')
-    button.addEventListener('focus', () => {
-      focused = moment
-      syncHint()
+  MOMENT_CHAPTERS.forEach((chapter, rowIndex) => {
+    const group = document.createElement('div')
+    group.className = 'journal-chapter'
+    group.setAttribute('role', 'rowgroup')
+    const label = document.createElement('div')
+    label.className = 'journal-chapter-title'
+    label.textContent = chapter.title
+    label.setAttribute('aria-hidden', 'true')
+    const row = document.createElement('div')
+    row.className = 'moment-row'
+    row.setAttribute('role', 'row')
+    row.setAttribute('aria-label', chapter.title)
+
+    chapter.moments.forEach((moment, columnIndex) => {
+      const index = tiles.length
+      // The stamp sheet follows the same row and column order as the Journal.
+      const position = `${columnIndex * 100 / (columns - 1)}% ${rowIndex * 100 / (rows - 1)}%`
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'moment-tile'
+      button.dataset.moment = moment.id
+      button.setAttribute('role', 'gridcell')
+
+      const stamp = document.createElement('span')
+      stamp.className = 'journal-stamp'
+      stamp.style.setProperty('--stamp-position', position)
+      stamp.setAttribute('aria-hidden', 'true')
+      const title = document.createElement('span')
+      title.className = 'moment-label'
+      title.setAttribute('aria-hidden', 'true')
+      button.append(stamp, title)
+      row.appendChild(button)
+      tiles.push({ button, title, moment, chapter: chapter.title, position })
+
+      button.addEventListener('pointerenter', event => {
+        if (!hoverMedia.matches || event.pointerType === 'touch') return
+        hovered = index
+        showDetail()
+      })
+      button.addEventListener('pointerleave', () => {
+        if (hovered !== index) return
+        hovered = null
+        showDetail()
+      })
+      button.addEventListener('click', () => selectTile(index))
     })
-    button.addEventListener('blur', () => {
-      focused = null
-      syncHint()
-    })
-    button.addEventListener('pointerenter', event => {
-      if (!hoverMedia.matches || event.pointerType === 'touch') return
-      hovered = moment
-      syncHint()
-    })
-    button.addEventListener('pointerleave', () => {
-      if (hovered !== moment) return
-      hovered = null
-      syncHint()
-    })
-    button.addEventListener('click', () => {
-      selected = moment
-      hovered = null
-      for (const tile of tiles) tile.setAttribute('aria-selected', String(tile === button))
-      syncHint()
-    })
-    return button
+
+    group.append(label, row)
+    grid.appendChild(group)
   })
 
-  slab.append(heading, count, closeButton, grid, celebrateButton, hint)
-  dialog.append(slab)
+  pages.append(header, grid, detail)
+  dialog.append(closeButton, pages)
   layer.append(backdrop, dialog)
   ui.appendChild(layer)
 
   let open = false
   let closeTimer = 0
-  let unlockedCount = journal.count()
   let celebrationStatus: CelebrationRewardStatus = 'ready'
   const setBackgroundInert = createModalBackground(ui, layer)
 
   const syncCelebrationReward = (): void => {
-    const view = celebrationRewardView(unlockedCount, celebrationStatus)
+    const view = celebrationRewardView(unlocked.size, celebrationStatus)
     celebrateButton.hidden = view.hidden
+    seal.hidden = view.hidden
     celebrateButton.disabled = view.disabled
     celebrateButton.textContent = view.label
-    slab.classList.toggle('journal-complete', !view.hidden)
   }
 
   const setOpen = (value: boolean): void => {
@@ -170,19 +245,21 @@ export function createJournalUI(
     open = value
     window.clearTimeout(closeTimer)
     trigger.setAttribute('aria-expanded', String(open))
+    layer.inert = !open
     setBackgroundInert(open)
 
     if (open) {
       hovered = null
-      focused = null
-      syncHint()
+      showDetail()
       layer.hidden = false
-      requestAnimationFrame(() => layer.classList.add('open'))
+      pages.scrollTop = 0
+      if (options.reducedMotion()) layer.classList.add('open')
+      else requestAnimationFrame(() => { if (open) layer.classList.add('open') })
     } else {
       layer.classList.remove('open')
       trigger.focus({ preventScroll: true })
       if (options.reducedMotion()) layer.hidden = true
-      else closeTimer = window.setTimeout(() => { layer.hidden = true }, 340)
+      else closeTimer = window.setTimeout(() => { layer.hidden = true }, CLOSE_MS)
     }
     options.onOpenChange?.(open)
     if (open) closeButton.focus({ preventScroll: true })
@@ -207,29 +284,27 @@ export function createJournalUI(
       return
     }
 
-    const active = document.activeElement as HTMLElement | null
-    const tileIndex = active?.classList.contains('moment-tile')
-      ? Number(active.dataset.index)
-      : -1
+    const active = document.activeElement
+    const tileIndex = tiles.findIndex(({ button }) => button === active)
     if (tileIndex >= 0 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault()
-      const row = Math.floor(tileIndex / 3)
-      const column = tileIndex % 3
-      const rows = Math.ceil(tiles.length / 3)
+      const row = Math.floor(tileIndex / columns)
+      const column = tileIndex % columns
       let next = tileIndex
-      if (event.key === 'ArrowLeft') next = row * 3 + (column + 2) % 3
-      if (event.key === 'ArrowRight') next = row * 3 + (column + 1) % 3
-      if (event.key === 'ArrowUp') next = ((row + rows - 1) % rows) * 3 + column
-      if (event.key === 'ArrowDown') next = ((row + 1) % rows) * 3 + column
-      tiles[next]?.focus()
+      if (event.key === 'ArrowLeft') next = row * columns + (column + columns - 1) % columns
+      if (event.key === 'ArrowRight') next = row * columns + (column + 1) % columns
+      if (event.key === 'ArrowUp') next = ((row + rows - 1) % rows) * columns + column
+      if (event.key === 'ArrowDown') next = ((row + 1) % rows) * columns + column
+      selectTile(next)
+      tiles[next]!.button.focus()
       return
     }
 
     if (event.key !== 'Tab') return
     const focusable = [
       closeButton,
-      ...tiles,
       ...(celebrateButton.hidden || celebrateButton.disabled ? [] : [celebrateButton]),
+      tiles[selected]!.button,
     ]
     const current = focusable.indexOf(document.activeElement as HTMLButtonElement)
     if (event.shiftKey && current <= 0) {
@@ -263,7 +338,7 @@ export function createJournalUI(
     const title = document.createElement('strong')
     title.textContent = moment.title
     const copy = document.createElement('span')
-    copy.textContent = moment.hint
+    copy.textContent = moment.note
     toastHost.append(title, copy)
     toastHost.hidden = false
     requestAnimationFrame(() => toastHost.classList.add('show'))
@@ -281,29 +356,23 @@ export function createJournalUI(
       toastQueue.push(moment)
       if (!toastShowing) showNextToast()
     },
-    setUnlocked(unlocked) {
-      unlockedCount = unlocked.size
-      tiles.forEach((button, index) => {
-        const moment = MOMENTS[index]
-        if (!moment) return
+    setUnlocked(discoveries) {
+      unlocked = discoveries
+      for (const { button, title, moment } of tiles) {
         const isUnlocked = unlocked.has(moment.id)
-        const wasUnlocked = button.classList.contains('unlocked')
         button.classList.toggle('unlocked', isUnlocked)
         button.setAttribute(
           'aria-label',
           isUnlocked ? moment.title : `Locked moment: ${moment.hint}`,
         )
-        button.style.setProperty('--moment-color', moment.color)
-        button.textContent = isUnlocked ? moment.title : ''
-        if (isUnlocked && !wasUnlocked && !options.reducedMotion()) {
-          button.classList.remove('pop')
-          // Force a reflow so re-adding the class restarts the animation.
-          void button.offsetWidth
-          button.classList.add('pop')
-        }
-      })
+        title.textContent = isUnlocked ? moment.title.replace('Homewrecker', 'Home\u00adwrecker') : '?'
+      }
       count.textContent = `${unlocked.size} of ${MOMENTS.length} moments`
-      syncHint()
+      progress.value = unlocked.size
+      const latest = [...unlocked].at(-1)
+      const latestIndex = tiles.findIndex(({ moment }) => moment.id === latest)
+      if (!open) selectTile(Math.max(0, latestIndex))
+      else showDetail()
       syncCelebrationReward()
     },
     setCelebrationStatus(status) {

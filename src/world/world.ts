@@ -98,6 +98,7 @@ export class World {
   private hutSerial = 1000
   private villagerSerial = 0
   private groundFruitSerial = 1000
+  private foundedHut = false
   private pendingHutSite: { source: Hut; site: Hut } | null = null
   private pendingCampfireSite: { source: Campfire | null; site: Campfire } | null = null
   private fireSystem = new FireSystem()
@@ -214,6 +215,8 @@ export class World {
     }
 
     this.removeHut(reservation.source)
+    // The builder awards the Moment when the replacement is finished.
+    site.group.userData.rebuildingRuin = true
     site.group.position.y = this.island.sampleHeight(site.x, site.z)
     this.huts.push(site)
     this.island.group.add(site.group)
@@ -727,9 +730,12 @@ export class World {
     )
     this.huts.push(hut)
     this.island.group.add(hut.group)
+    this.foundedHut = true
     this.bus.emit({ type: 'village:grew' })
     return hut
   }
+
+  get hasFoundedHut(): boolean { return this.foundedHut }
 
   findBuildSite(rng: RNG, near?: Position): Position | null {
     const query = this.groundQuery()
@@ -990,16 +996,15 @@ export class World {
     radius: number = FIRE_CONFIG.douseRadius,
     byRain = false,
   ): void {
-    const burningBefore = this.burningCount()
     const campfireWasLit = this.campfire?.lit && within(this.campfire, x, z, radius)
     const events = this.fireSystem.douse(x, z, this.flammables(), radius)
     for (const event of events) {
       this.fireObject(event.id, event.kind)?.extinguish()
-      this.bus.emit({ type: 'fire:doused', byRain, burning: burningBefore })
+      this.bus.emit({ type: 'fire:doused', byRain, kind: event.kind })
     }
     if (campfireWasLit && !events.some(event => event.kind === 'campfire')) {
       this.campfire.douse()
-      this.bus.emit({ type: 'fire:doused', byRain, burning: burningBefore })
+      this.bus.emit({ type: 'fire:doused', byRain, kind: 'campfire' })
     }
   }
 
